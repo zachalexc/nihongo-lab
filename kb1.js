@@ -10,7 +10,8 @@ window.KB1 = (function () {
     let ctx = null;      // from app.js: decryptEncFile, flashElementColor, updateLiveEstimator, renderMasterList, isKnown, knownIds
     let data = null;     // { meta, vocabulary: [...data.json entries], sentences: [...sentence_data.json entries] }
     let byId = new Map();
-    let kanjiMap = null;  // kanji entries (for the after-a-miss kanji hover)
+    let kanjiMap = null;  // kanji entries (for the kanji hover cards after an answer)
+    let allKanji = null, extraMap = null;   // caches: every kanji entry by char; kanjiExtra by char
 
     const $ = id => document.getElementById(id);
 
@@ -46,7 +47,7 @@ window.KB1 = (function () {
             }
             data = bundle;
             byId = new Map(data.vocabulary.map(w => [w.id, w]));
-            kanjiMap = null;
+            kanjiMap = null; allKanji = null; extraMap = null;
             renderInfo();
             renderLearnedList();
             $('kb1-lock-view').classList.add('hidden');
@@ -123,11 +124,23 @@ window.KB1 = (function () {
 
     function isUnlocked() { return !!data; }
     function findWord(id) { return byId.get(id) || null; }
-    // Kanji for the after-a-miss hover cards: the class kanji for the selected Steps (Basic 1 + Basic 2 up to
-    // the highest selected Step), the same list as the prompt's furigana. Others say "Not a class kanji".
+    // Kanji for the hover cards after an answer: every class kanji (Basic 1 + all Basic 2 Steps), whatever
+    // Steps are selected. Others are "Not a class kanji" and get kanjiExtra() (dictionary meaning).
     function kanjiByChar() {
         if (!kanjiMap && data) kanjiMap = data.vocabulary.filter(w => w.type === 'kanji');
+        if (!allKanji && kanjiMap) allKanji = new Map(kanjiMap.map(k => [k.base.kanji, k]));
+        return allKanji || new Map();
+    }
+    // The furigana class list (selected Steps: Basic 1 + Basic 2 up to the highest selected Step), so the
+    // hover word keeps the prompt's furigana.
+    function furiKanjiByChar() {
+        if (!kanjiMap && data) kanjiMap = data.vocabulary.filter(w => w.type === 'kanji');
         return kanjiMap ? KB1Core.classKanji(kanjiMap, options().steps) : new Map();
+    }
+    // Kanji in class words that have no kanji entry: { meaning, on, kun } from KANJIDIC2 (bundle kanjiExtra).
+    function kanjiExtra() {
+        if (!extraMap && data) extraMap = new Map(Object.entries(data.kanjiExtra || {}));
+        return extraMap || new Map();
     }
 
     function estimateHtml() {
@@ -175,5 +188,5 @@ window.KB1 = (function () {
                  steps, furigana: !$('kb1-furigana') || $('kb1-furigana').checked };
     }
 
-    return { init, isUnlocked, findWord, kanjiByChar, estimateHtml, source, endlessSource, mode, options };
+    return { init, isUnlocked, findWord, kanjiByChar, furiKanjiByChar, kanjiExtra, estimateHtml, source, endlessSource, mode, options };
 })();

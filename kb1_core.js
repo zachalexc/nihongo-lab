@@ -63,7 +63,7 @@
             s.kb1.steps.some(st => steps.has(st)) && s.kb1.kanji_max_step <= maxStep);
     }
 
-    // Class kanji for furigana, which-reading and the after-a-miss hover cards: every Basic 1 kanji
+    // Class kanji for furigana and which-reading (the hover cards use every kanji entry): every Basic 1 kanji
     // (Steps 1–6) plus the Basic 2 kanji up to the highest selected Step. A Basic 2 kanji above it
     // counts as an outside kanji (it gets furigana and is never asked).
     const BASIC1_LAST_STEP = 6;
@@ -442,28 +442,35 @@
         return q;
     }
 
-    // ---- after a miss: each kanji of the word shows its readings on hover ---------------
-    // app.js swaps the word for this only after a wrong answer (word → reading, ※ special).
+    // ---- after an answer: each kanji of the word shows its readings on hover -------------
+    // app.js swaps the word for this after every graded answer (word → reading, ※ special).
     // Each kanji: its meaning, taught kun'yomi then on'yomi (same labels as Kanji readings), and how
-    // it is read in this word (from kb1.split). Kanji outside the class get only the in-word line;
+    // it is read in this word (from kb1.split). Class kanji = every kanji entry (all Steps, from app.js).
+    // Kanji outside the class get their dictionary meaning and readings from opts.extra (bundle
+    // kanjiExtra, KANJIDIC2), marked "not taught"; without opts.extra (Endless) only the in-word line.
     // 々 shows the kanji it repeats; ※ parts say the reading belongs to the whole word.
-    function kanjiTipHtml(c, k, here, repeats) {
+    function kanjiTipHtml(c, k, here, repeats, x) {
         const row = (kind, head, hint) => {
             const labels = taught(k, kind).map(e => e.label).join('・') || 'なし';
             return `<span class="kt-row"><span class="kt-l">${head} <span class="kt-hint">(${hint})</span></span> ` +
                 `<span class="kt-v" lang="ja">${escapeHtml(labels)}</span></span>`;
         };
         const head = `<span class="kt-head"><span class="kt-k" lang="ja">${escapeHtml(c)}</span>` +
-            (repeats ? `<span class="kt-m">repeats <span lang="ja">${escapeHtml(repeats)}</span>${k ? ' · ' + escapeHtml(k.meaning) : ''}</span>`
-                : k ? `<span class="kt-m">${escapeHtml(k.meaning)}</span>` : '') + '</span>';
+            (repeats ? `<span class="kt-m">repeats <span lang="ja">${escapeHtml(repeats)}</span>${k ? ' · ' + escapeHtml(k.meaning) : x ? ' · ' + escapeHtml(x.meaning) : ''}</span>`
+                : k ? `<span class="kt-m">${escapeHtml(k.meaning)}</span>` : x ? `<span class="kt-m">${escapeHtml(x.meaning)}</span>` : '') + '</span>';
         const sp = k && (k.kb1.special_readings || []).length
             ? `<span class="kt-row"><span class="kt-l">※ special</span> <span class="kt-v" lang="ja">${escapeHtml(k.kb1.special_readings.map(x => `${x.reading}（${x.words.join('、')}）`).join('・'))}</span></span>` : '';
+        const dict = x ? [['音', x.on], ['訓', x.kun]].filter(([, r]) => r && r.length)
+            .map(([h, r]) => `${h} <span lang="ja">${escapeHtml(r.join('・'))}</span>`).join(' · ') : '';
         const body = k ? row('kun', "訓 kun'yomi", 'Japanese reading') + row('on', "音 on'yomi", 'Chinese reading') + sp
+            : x ? `<span class="kt-row kt-none">Not a class kanji</span>` + (dict ? `<span class="kt-row kt-none">dictionary, not taught: ${dict}</span>` : '')
             : `<span class="kt-row kt-none">Not a class kanji — no class readings</span>`;
         return `<span class="kb1-ktip" lang="en">${head}${body}<span class="kt-here">${here}</span></span>`;
     }
 
-    function wordHoverHtml(w, kanjiByChar, furigana = true) {
+    // opts.furiKanji: the furigana class list (selected Steps; default kanjiByChar); opts.extra: Map of kanjiExtra.
+    function wordHoverHtml(w, kanjiByChar, furigana = true, opts = {}) {
+        const furiKanji = opts.furiKanji || kanjiByChar, extra = opts.extra || null;
         const parts = (w.kb1 && w.kb1.split && w.kb1.split.length) ? w.kb1.split : [[w.base.kanji, w.base.kana, 'special']];
         const ja = t => `<span lang="ja">${escapeHtml(t)}</span>`;
         let out = '', prev = '';
@@ -474,6 +481,7 @@
                 if (!isKanjiChar(c)) { out += escapeHtml(c); continue; }
                 const repeats = c === '々' ? prev : '';
                 const k = kanjiByChar.get(repeats || c) || null;
+                const x = !k && extra ? extra.get(repeats || c) || null : null;
                 let here;
                 if (type === 'special' && chars.length > 1)
                     here = `In this word: part of ※ ${ja(text)} = ${ja(reading)}, a special reading of the whole word`;
@@ -481,8 +489,8 @@
                     here = `In this word: ${ja(c)} = ${ja(reading)}, ※ a special reading`;
                 else
                     here = `In this word: ${ja(c)} = ${ja(reading)} (${KIND_NAME[type] || type})`;
-                const rt = furigana && chars.length === 1 ? furiganaFor(c, reading, type, prev, kanjiByChar) : '';   // same furigana as the prompt
-                out += `<span class="kb1-kh">${rubyChar(c, rt)}${kanjiTipHtml(c, k, here, repeats)}</span>`;
+                const rt = furigana && chars.length === 1 ? furiganaFor(c, reading, type, prev, furiKanji) : '';   // same furigana as the prompt
+                out += `<span class="kb1-kh">${rubyChar(c, rt)}${kanjiTipHtml(c, k, here, repeats, x)}</span>`;
                 if (c !== '々') prev = c;
             }
         }

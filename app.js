@@ -1398,7 +1398,7 @@ function gradeClassQuestion(question, submittedAnswer) {
         if (!result.correct && submittedAnswer != null) markChoice(submittedAnswer, 'choice-wrong');
     }
     UI.promptText.innerHTML += `<div class="kb1-feedback">${result.html}</div>`;
-    if (!result.correct) addKanjiHover(question);
+    addKanjiHover(question);
     // Kanji readings: the typed answer is repeated in the feedback, so the box can go until the next card
     if (question.qtype && question.qtype.startsWith('kanji-') && !question.choices) UI.answerInput.classList.add('hidden');
     if (!result.correct && question.readText && UI.audioToggleCheckbox.checked) speakJapanese(question.readText);
@@ -1420,8 +1420,8 @@ function gradeClassQuestion(question, submittedAnswer) {
     });
 }
 
-// After a miss in word → reading (and ※ special): each kanji of the word shows its readings on hover
-// (PC; the CSS only shows it for a mouse). The next card re-renders the prompt, so it goes away by itself.
+// After an answer (correct or not) in word → reading (and ※ special): each kanji of the word shows its readings
+// on hover (PC; the CSS only shows it for a mouse). The next card re-renders the prompt, so it goes away by itself.
 const KANJI_HOVER_QTYPES = new Set(['reading-typed', 'reading-mc', 'special-typed', 'special-mc']);
 function addKanjiHover(question) {
     if (!KANJI_HOVER_QTYPES.has(question.qtype) || !window.KB1 || !KB1.kanjiByChar) return;
@@ -1430,7 +1430,8 @@ function addKanjiHover(question) {
     if (!w || !w.kb1 || !el) return;
     const tag = el.querySelector('.kb1-extra-tag');          // ※ mode: keep the "extra" label
     const furigana = !!el.querySelector('ruby');              // keep the prompt's furigana (setting on), or none
-    el.innerHTML = KB1Core.wordHoverHtml(w, KB1.kanjiByChar(), furigana) + (tag ? ' ' + tag.outerHTML : '');
+    el.innerHTML = KB1Core.wordHoverHtml(w, KB1.kanjiByChar(), furigana,
+        { furiKanji: KB1.furiKanjiByChar ? KB1.furiKanjiByChar() : undefined, extra: KB1.kanjiExtra ? KB1.kanjiExtra() : undefined }) + (tag ? ' ' + tag.outerHTML : '');
     el.classList.add('kb1-word-hover');
     const fb = UI.promptText.querySelector('.kb1-feedback');
     if (fb) fb.insertAdjacentHTML('beforeend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
