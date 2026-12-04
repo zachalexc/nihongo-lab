@@ -12,7 +12,7 @@
 // Bump CACHE_VERSION whenever a precached file's ?v= changes (test_srs.js checks the list against index.html).
 'use strict';
 
-const CACHE_VERSION = 12;
+const CACHE_VERSION = 13;
 const CACHE = 'nl-shell-' + CACHE_VERSION;
 const DATA_CACHE = 'nl-data';
 const DATA_PATH = /\/jlpt_(words|beyond)\.json$/;
@@ -22,7 +22,7 @@ const PRECACHE = [
     'style.css?v=1.19',
     'vendor/wanakana.min.js?v=5.3.1',
     'kb1_core.js?v=1.15',
-    'kb1.js?v=1.10',
+    'kb1.js?v=1.11',
     'srs_core.js?v=2.7',
     'srs_content_kb.js?v=1.1',
     'srs_content_jlpt.js?v=1.1',

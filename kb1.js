@@ -81,10 +81,11 @@ window.KB1 = (function () {
             .filter(w => w.type === 'kanji' && w.kb1.confidence === 'low')
             .map(w => w.kb1.steps[0]))].sort();
         const gen = data.meta.generated_steps || [];
+        const genWords = c.kb2_generated_words ?? c.kb2_words;      // handout Steps (Step 7) are not generated
         if (el) el.textContent =
             `${c.class_words} handout words · ${c.kanji} kanji · ${c.sentences} sentences · data ${data.meta.export_generated}` +
             (provisional.length ? ` · Step ${provisional.join(', ')} answers provisional` : '') +
-            (gen.length ? ` · Steps ${gen[0]}–${gen[gen.length - 1]}: ${c.kb2_words} words generated from dictionaries, not from handouts` : '');
+            (gen.length ? ` · ${gen.length > 1 ? `Steps ${gen[0]}–${gen[gen.length - 1]}` : `Step ${gen[0]}`}: ${genWords} words generated from dictionaries, not from handouts` : '');
     }
 
     // The app's own "learned" list (check to exclude), for the class words.
@@ -159,7 +160,8 @@ window.KB1 = (function () {
         if (!opts.steps.length) { alert('Please choose at least one Step.'); return null; }
         if (mode() === 'kb1-kanji' && !opts.kanjiTypes.length) { alert('Please choose at least one question type.'); return null; }
         if (mode() === 'kb1-exam' && !opts.examTypes.length) { alert('Please choose at least one question type.'); return null; }
-        const gen = new Set(data.meta.generated_steps || []);
+        // Basic 2 Steps have no sentences yet, generated or from a handout (Step 7's stay in the private folder)
+        const gen = new Set([...(data.meta.generated_steps || []), ...(data.meta.handout_steps || [])]);
         if (KB1Core.SENTENCE_MODES.includes(mode()) && opts.steps.every(st => gen.has(st)) && !KB1Core.selectSentences(data, opts).length) {
             alert('No sentences for Steps 7–12 yet.'); return null;
         }
