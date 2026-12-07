@@ -2123,9 +2123,9 @@ function finishSession() {
     UI.revealBtn.textContent = 'Back to Settings';
     
     UI.revealBtn.onclick = resetToSettings;
-    // 漢字基礎１: Skip does nothing here, and Reveal was hidden during the session -- show Back to Settings instead
+    UI.skipBtn.classList.add('hidden');     // nothing left to skip (clearPendingNext above showed it again)
+    // 漢字基礎１: Reveal was hidden during the session -- show Back to Settings instead
     if (AppState.currentCategory === 'kb1') {
-        UI.skipBtn.classList.add('hidden');
         UI.revealBtn.classList.remove('hidden');
     }
 }
@@ -2458,13 +2458,28 @@ function getWordTranslation(text, reading) {
 
 // --- STATE PERSISTENCE ---
 
+// Stable settings key for a checkbox, from its id or data-* attribute. Boxes without one (known-word,
+// mastered-subset and kana toggles, which keep their own state) are not saved. Older versions keyed
+// id-less boxes as cb_<index>, which shifted with dynamic boxes; those keys are ignored and dropped.
+function settingsKey(cb) {
+    const d = cb.dataset;
+    if (cb.id) return cb.id;
+    if (d.groupTarget) return d.groupTarget;
+    if (d.formTarget) return d.formTarget;
+    if (d.jlptTarget) return d.jlptTarget;
+    if (d.adjGroup) return `adjGroup:${d.adjGroup}`;
+    if (d.adjForm) return `adjForm:${d.adjForm}`;
+    if (d.nounGroup) return `nounGroup:${d.nounGroup}`;
+    return null;
+}
+
 function saveSettings() {
     const checkboxes = UI.settingsSection.querySelectorAll('input[type="checkbox"]');
     const settingsState = {};
     
-    checkboxes.forEach((cb, index) => {
-        const key = cb.id || cb.dataset.groupTarget || cb.dataset.formTarget || cb.dataset.jlptTarget || `cb_${index}`;
-        settingsState[key] = cb.checked;
+    checkboxes.forEach(cb => {
+        const key = settingsKey(cb);
+        if (key) settingsState[key] = cb.checked;
     });
 
     // Save both verb and sentence modes
@@ -2513,9 +2528,9 @@ function loadSettings() {
         // Load static checkboxes first
         const staticCheckboxes = UI.settingsSection.querySelectorAll('input[type="checkbox"]:not([data-subset-index])');
         
-        staticCheckboxes.forEach((cb, index) => {
-            const key = cb.id || cb.dataset.groupTarget || cb.dataset.formTarget || cb.dataset.jlptTarget || `cb_${index}`;
-            if (settingsState[key] !== undefined && !cb.disabled) {
+        staticCheckboxes.forEach(cb => {
+            const key = settingsKey(cb);
+            if (key && settingsState[key] !== undefined && !cb.disabled) {
                 cb.checked = settingsState[key];
             }
         });
@@ -3026,6 +3041,12 @@ UI.bulkActionBtns.forEach(btn => {
 // --- INITIALIZATION ---
 
 async function initApp() {
+    // The Dev tab is an internal sandbox: shown only with ?dev=1 in the address
+    try {
+        if (new URLSearchParams(location.search).get('dev') === '1') {
+            document.querySelector('.tab-btn[data-tab="tab-dev"]')?.classList.remove('hidden');
+        }
+    } catch (_) { /* no URL API: keep it hidden */ }
     try {
         const [respVocab, respSentences] = await Promise.all([
             fetch('data.json'),

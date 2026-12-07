@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>Japanese Study App</title>
+    <title>Nihongo Lab</title>
     <link rel="stylesheet" href="style.css?v=1.19">
     <link rel="manifest" href="manifest.webmanifest?v=1.0">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -130,6 +130,7 @@
                 <h1>Nihongo Lab</h1>
                 <p class="subtitle">Configure your session parameters.</p>
                 <p class="subtitle"><a href="match/" style="color: var(--accent-color); font-weight: 600;">Kanji Match</a>: pair kanji with their meanings.</p>
+                <p class="subtitle" style="font-size: 0.75rem;">Stroke diagrams: <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener" style="color: inherit;">KanjiVG</a> (CC BY-SA 3.0)</p>
             </header>
 
             <div class="settings-group" id="jlpt-settings-group">
@@ -154,7 +155,7 @@
                 <button type="button" class="tab-btn" data-tab="tab-nouns">Nouns</button>
                 <button type="button" class="tab-btn" data-tab="tab-sentences">Sentences</button>
                 <button type="button" class="tab-btn" data-tab="tab-jlpt">JLPT</button>
-                <button type="button" class="tab-btn" data-tab="tab-dev">Dev</button>
+                <button type="button" class="tab-btn hidden" data-tab="tab-dev">Dev</button>
                 <button type="button" class="tab-btn" data-tab="tab-kb1" lang="ja">漢字基礎１</button>
             </div>
 
@@ -1086,6 +1087,7 @@
         <button id="stroke-order-close" class="stroke-order-close" title="Close">&times;</button>
         <div id="stroke-order-content" class="stroke-order-content"></div>
         <div id="stroke-order-caption" class="stroke-order-caption"></div>
+        <div class="stroke-order-caption" style="font-size: 0.7rem; opacity: 0.8;">Stroke diagrams: <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener" style="color: inherit;">KanjiVG</a> (CC BY-SA 3.0)</div>
     </div>
 
     <script src="vendor/wanakana.min.js?v=5.3.1"></script>
@@ -1099,6 +1101,6 @@
     <script src="firebase_config.js?v=1.1"></script>
     <script src="cloud_firebase.js?v=1.0"></script>
     <script src="endless.js?v=2.9"></script>
-    <script src="app.js?v=1.17"></script>
+    <script src="app.js?v=1.18"></script>
 </body>
 </html>
