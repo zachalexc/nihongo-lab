@@ -41,7 +41,7 @@ const AppState = {
     initialQueue: [],
     currentCategory: 'verb',
     knownWords: new Set(),
-    isCorrectionMode: false,
+    readingRevealed: false,      // reading mode: Reveal showed the answer (main tabs use study_flow.js now)
     retypeQ: null,               // the missed question whose answer must be retyped (study_flow.js)
     retypeGrade: null,           // its grader: (q, answer) -> {correct}
     flashTimer: null,
@@ -155,6 +155,7 @@ const UI = {
 
     audioToggleCorrectCheckbox: document.getElementById('audio-toggle-correct'),
     kanjiSettingsGroup: document.getElementById('kanji-settings-group'),
+    answerSettingsGroup: document.getElementById('answer-settings-group'),
     kanjiPracticeToggle: document.getElementById('kanji-practice-toggle'),
     kanjiRevealToggle: document.getElementById('kanji-reveal-toggle'),
     kanjiInfoIcon: document.getElementById('kanji-info-icon'),
@@ -274,7 +275,7 @@ function switchTab(category) {
 
     // Toggle visibility of specific settings groups for Sentences, Dev and 漢字基礎１ tabs
     const hideCommonGroups = category === 'sentence' || category === 'dev' || category === 'kb1' || category === 'jlpt';
-    [UI.jlptSettingsGroup, UI.subsetSettingsGroup, UI.audioSettingsGroup, UI.kanjiSettingsGroup].forEach(group => {
+    [UI.jlptSettingsGroup, UI.subsetSettingsGroup, UI.audioSettingsGroup, UI.kanjiSettingsGroup, UI.answerSettingsGroup].forEach(group => {
         if (group) group.classList.toggle('hidden', hideCommonGroups);
     });
     // Class questions read the answer aloud like the vocabulary tabs, so keep the audio options there
@@ -1028,6 +1029,12 @@ async function loadNextQuestion() {
     } else if (UI.kb1NoneBtn) {
         UI.kb1NoneBtn.classList.add('hidden');
     }
+    // Verbs / Adjectives / Nouns: undo what a wait for Next or a retype changed
+    if (['verb', 'adjective', 'noun'].includes(AppState.currentCategory)) {
+        toggleUIInputs();
+        UI.revealBtn.classList.remove('hidden');
+        UI.groupChoiceBtns.forEach(btn => { btn.style.outline = ''; });
+    }
 
     if (isReadingQuestion(currentQuestion)) {
         const renderedSentence = currentQuestion.components 
@@ -1279,27 +1286,6 @@ async function evaluateAnswer(submittedAnswer) {
             currentQuestion._isExactKanjiMatch = isExactKanjiMatch;
         }
 
-        // If we are waiting for the user to type the correct word after a mistake
-        if (AppState.isCorrectionMode) {
-            if (isCorrect) {
-                flashElementColor(visualTarget, 'var(--success-color)');
-                AppState.isCorrectionMode = false;
-                
-                // Now that it's corrected, apply the re-insertion logic (4 spaces away)
-                const questionToRequeue = AppState.studyQueue.shift();
-                const requeueItem = { ...questionToRequeue, step: 1 };
-                const initialDelay = parseInt(UI.srsInitialDelay?.value, 10) || 4;
-                const insertIndex = Math.min(initialDelay, AppState.studyQueue.length);
-                AppState.studyQueue.splice(insertIndex, 0, requeueItem);
-
-                processCorrectAnswerVisuals(currentQuestion);
-            } else {
-                flashElementColor(visualTarget, 'var(--error-color)');
-                setTimeout(() => { AppState.isGrading = false; }, ms(300));
-            }
-            return;
-        }
-
         // --- NEW: KANJI DRAWING MODE EVALUATION ---
         if (AppState.isKanjiDrawingMode) {
             if (currentQuestion._isExactKanjiMatch) { 
@@ -1362,21 +1348,10 @@ async function evaluateAnswer(submittedAnswer) {
                 return; // Stop here and wait for them to draw it
             }
 
-            // Full Success: Graduate the word
-            flashElementColor(visualTarget, 'var(--success-color)');
-            const currentQuestionObj = AppState.studyQueue.shift();
-            
-            if (currentQuestionObj.step === 1) {
-                currentQuestionObj.step = 2;
-                const finalDelay = parseInt(UI.srsFinalDelay?.value, 10) || 10;
-                const insertIndex = Math.min(finalDelay, AppState.studyQueue.length);
-                AppState.studyQueue.splice(insertIndex, 0, currentQuestionObj);
-            } else {
-                AppState.completedCount++;
-            }
-            processCorrectAnswerVisuals(currentQuestion);
+            // Full Success
+            mainAnswered(currentQuestion, true, visualTarget);
         } else {
-            handleIncorrectAnswer(currentQuestion, visualTarget);
+            mainAnswered(currentQuestion, false, visualTarget);
         }
     } catch (err) {
         AppState.isGrading = false;
@@ -1563,7 +1538,7 @@ function skipCurrentQuestion() {
     // Clear any transient per-question state so the next card starts fresh.
     AppState.activeFuriganaIndex = -1;
     AppState.isKanjiDrawingMode = false;
-    AppState.isCorrectionMode = false;
+    AppState.readingRevealed = false;
     hideStrokeOrderPopup();
     clearElementFlash(UI.answerInput);
     clearElementFlash(UI.groupBtnsContainer);
@@ -1619,13 +1594,77 @@ function processCorrectAnswerVisuals(currentQuestion) {
     setTimeout(() => loadNextQuestion(), ms(delay));
 }
 
+// --- Verbs / Adjectives / Nouns: the shared answer flow (study_flow.js) ---
+// Settings (Answer options): retype after a miss (on by default), move on by itself after a correct
+// answer (on by default). Group buttons never ask for a retype. Reveal counts as a miss.
+function mainSetting(id, fallback) {
+    const el = document.getElementById(id);
+    return el ? el.checked : fallback;
+}
+
+// Same rules as the first try: kana, romaji or the kanji spelling (group mode: the button's group)
+function mainGrade(q, answer) {
+    if (isGroupMode()) return { correct: answer === q.correctAnswer };
+    const raw = String(answer == null ? '' : answer).trim();
+    const n = raw.toLowerCase();
+    const kana = n === q.correctAnswerKana || n === String(q.correctAnswerRomaji || '').toLowerCase()
+        || (q.acceptAnswers || []).includes(raw);
+    return { correct: kana || (!!q.kanjiText && n === q.kanjiText) };
+}
+
+// The answer under the prompt: kana (kanji) for typed cards; for group cards the group, with its button outlined
+function showMainAnswer(q, correct) {
+    if (isGroupMode()) {
+        const groupMap = { 'group1': 'Group I', 'group2': 'Group II', 'group3': 'Group III' };
+        const color = correct ? 'var(--success-color)' : 'var(--error-color)';
+        UI.promptText.innerHTML += `<br><span style="color: ${color}; font-size: 1rem;">Correct: ${groupMap[q.correctAnswer]}</span>`;
+        UI.groupChoiceBtns.forEach(btn => { if (btn.dataset.answer === q.correctAnswer) btn.style.outline = '2px solid var(--success-color)'; });
+        return;
+    }
+    const word = findWordById(q.wordId);
+    let displayKanji = '';
+    if (word) {
+        const form = q.formKey === 'base' ? word.base : (word.forms && word.forms[q.formKey]);
+        if (form && form.kanji) displayKanji = ` (${form.kanji})`;
+    }
+    UI.promptText.innerHTML += `<br><span style="color: var(--accent-color); font-size: 1.2rem;">${q.correctAnswerKana}${displayKanji}</span>`;
+}
+
+// A graded main-tab answer (or Reveal, as a miss)
+function mainAnswered(q, correct, visualTarget) {
+    flashElementColor(visualTarget, correct ? 'var(--success-color)' : 'var(--error-color)');
+    if (correct && mainSetting('main-auto-advance', true)) {
+        // Auto-advance (default): as before -- graduate, or one more check later after an earlier miss
+        const obj = AppState.studyQueue.shift();
+        if (obj.step === 1) {
+            obj.step = 2;
+            const finalDelay = parseInt(UI.srsFinalDelay?.value, 10) || 10;
+            AppState.studyQueue.splice(Math.min(finalDelay, AppState.studyQueue.length), 0, obj);
+        } else {
+            AppState.completedCount++;
+        }
+        processCorrectAnswerVisuals(q);
+        return;
+    }
+    AppState.isKanjiDrawingMode = false;
+    showMainAnswer(q, correct);
+    if (!correct) {
+        UI.answerInput.value = '';
+        if (!isGroupMode() && UI.audioToggleCheckbox.checked) speakJapanese(q.readText);
+    } else if (!isGroupMode() && UI.audioToggleCorrectCheckbox && UI.audioToggleCorrectCheckbox.checked) {
+        speakJapanese(q.readText);
+    }
+    StudyFlow.afterAnswer(q, correct, { retype: !isGroupMode() && mainSetting('main-retype', true), grade: mainGrade });
+}
+
+// Reveal in reading mode (Sentences, Dev, class sentences): shows the answer, unchanged from before
 function handleIncorrectAnswer(questionToRequeue, visualTarget) {
-    if (AppState.isCorrectionMode) {
+    if (AppState.readingRevealed) {
         setTimeout(() => { AppState.isGrading = false; }, ms(300));
         return;
     }
     
-    AppState.isCorrectionMode = true;
+    AppState.readingRevealed = true;
     flashElementColor(visualTarget, 'var(--error-color)');
     
     const isGroupActive = isGroupMode();
@@ -2039,9 +2078,9 @@ function retakeSession() {
     UI.studySection.querySelector('.study-card')?.classList.remove('kb1-wide');
     if (UI.kb1PractiseBtn) UI.kb1PractiseBtn.classList.add('hidden');
     AppState.studyQueue = [...AppState.initialQueue];
-    AppState.studyQueue.forEach(q => { if (q.kb1) q.step = 0; });
+    AppState.studyQueue.forEach(q => { if (q.kb1 || AppState.currentCategory !== 'kb1') q.step = 0; });
     AppState.completedCount = 0;
-    AppState.isCorrectionMode = false;
+    AppState.readingRevealed = false;
     AppState.isKanjiDrawingMode = false;
     AppState.activeFuriganaIndex = -1;
     AppState.isGrading = false;
@@ -2077,7 +2116,7 @@ function resetToSettings() {
     
     AppState.studyQueue = [];
     AppState.completedCount = 0;
-    AppState.isCorrectionMode = false;
+    AppState.readingRevealed = false;
     AppState.isKanjiDrawingMode = false;
     AppState.activeFuriganaIndex = -1;
     AppState.isGrading = false;
@@ -2748,7 +2787,12 @@ UI.revealBtn.addEventListener('click', () => {
     }
 
     if (AppState.studyQueue.length > 0) {
-        if (AppState.isGrading) return;
+        if (AppState.isGrading || AppState.pendingNext || AppState.retypeQ) return;
+        if (!isReadingQuestion(AppState.studyQueue[0]) && AppState.currentCategory !== 'kb1') {
+            AppState.isGrading = true;
+            mainAnswered(AppState.studyQueue[0], false, isGroupMode() ? UI.groupBtnsContainer : UI.answerInput);
+            return;
+        }
         const isGroupActive = isGroupMode();
         const visualTarget = isGroupActive ? UI.groupBtnsContainer
             : (AppState.studyQueue[0].choices ? UI.choiceBtnsContainer : UI.answerInput);
