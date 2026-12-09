@@ -12,7 +12,7 @@
 // Bump CACHE_VERSION whenever a precached file's ?v= changes (test_srs.js checks the list against index.html).
 'use strict';
 
-const CACHE_VERSION = 14;
+const CACHE_VERSION = 15;
 const CACHE = 'nl-shell-' + CACHE_VERSION;
 const DATA_CACHE = 'nl-data';
 const DATA_PATH = /\/jlpt_(words|beyond)\.json$/;
@@ -31,7 +31,8 @@ const PRECACHE = [
     'firebase_config.js?v=1.1',
     'cloud_firebase.js?v=1.0',
     'endless.js?v=2.9',
-    'app.js?v=1.18',
+    'study_flow.js?v=1.0',
+    'app.js?v=1.19',
     'manifest.webmanifest?v=1.0',
     'icons/icon-192.png',
     'icons/icon-512.png',

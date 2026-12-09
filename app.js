@@ -23,6 +23,10 @@ function seededShuffle(array, seed) {
 }
 
 
+// ?testfast=1 (browser tests only): answer-flow delays are a tenth as long. Read once; nothing is exposed.
+const TEST_FAST = (() => { try { return new URLSearchParams(location.search).get('testfast') === '1'; } catch (_) { return false; } })();
+const ms = n => TEST_FAST ? Math.max(1, Math.round(n / 10)) : n;
+
 // --- STATE MANAGEMENT ---
 const AppState = {
     omniDatabase: [],
@@ -38,7 +42,8 @@ const AppState = {
     currentCategory: 'verb',
     knownWords: new Set(),
     isCorrectionMode: false,
-    kb1Retype: null,             // 漢字基礎１: the missed question whose answer must be retyped
+    retypeQ: null,               // the missed question whose answer must be retyped (study_flow.js)
+    retypeGrade: null,           // its grader: (q, answer) -> {correct}
     flashTimer: null,
     sessionResults: [],
     activeFuriganaIndex: -1,
@@ -157,6 +162,10 @@ const UI = {
     srsInitialDelay: document.getElementById('srs-initial-delay'),
     srsFinalDelay: document.getElementById('srs-final-delay'),
 };
+
+// Shared answer flow (study_flow.js): retype after a miss, wait for Next, requeue
+StudyFlow.init({ state: AppState, ui: UI, loadNext: () => loadNextQuestion(), flash: (el, c) => flashElementColor(el, c),
+    clearFlash: el => clearElementFlash(el), ms });
 
 // --- CORE ENGINE: SPACED REPETITION ---
 
@@ -415,7 +424,7 @@ function renderSubsetCheckboxes() {
         const start = i * chunkSize + 1;
         const end = Math.min((i + 1) * chunkSize, totalWords);
         const label = `${start}-${end}`;
-        const cbId = `subset-${i}`;
+        const cbId = `subset-${AppState.currentCategory}-${i}`;   // per tab (older versions shared subset-<i>)
         
         // Restore saved subset state, default to true if not found
         const isChecked = settingsState[cbId] !== undefined ? settingsState[cbId] : true;
@@ -1127,7 +1136,7 @@ async function loadNextQuestion() {
 
 async function evaluateAnswer(submittedAnswer) {
     const now = Date.now();
-    if (AppState.isGrading || (now - AppState.lastSubmitTime < 300)) return;
+    if (AppState.isGrading || (now - AppState.lastSubmitTime < ms(300))) return;
     if (AppState.studyQueue.length === 0 && !AppState.pendingNext) return;
 
     // 漢字基礎１: while feedback is showing, Enter / Next moves on
@@ -1137,7 +1146,7 @@ async function evaluateAnswer(submittedAnswer) {
         return;
     }
     // 漢字基礎１: after a miss, the correct answer must be typed (or its button chosen) to move on
-    if (AppState.kb1Retype) {
+    if (AppState.retypeQ) {
         AppState.lastSubmitTime = now;
         checkRetype(submittedAnswer);
         return;
@@ -1163,7 +1172,7 @@ async function evaluateAnswer(submittedAnswer) {
                     `<div lang="ja" class="kb1-instruction">${KB1Core.escapeHtml(currentQuestion.readText)}</div>` +
                     `<div class="kb1-translation">${KB1Core.escapeHtml(currentQuestion.englishTranslation)}</div>`;
             }
-            const goNext = () => waitAfter ? waitForNext(() => loadNextQuestion()) : setTimeout(() => loadNextQuestion(), 300);
+            const goNext = () => waitAfter ? waitForNext(() => loadNextQuestion()) : setTimeout(() => loadNextQuestion(), ms(300));
 
             if (isCorrect) {
                 if (currentQuestion.step === 0) {
@@ -1194,7 +1203,7 @@ async function evaluateAnswer(submittedAnswer) {
                 
                 loadNextQuestion(); 
                 AppState.isGrading = true;
-                setTimeout(() => { AppState.isGrading = false; }, 300);
+                setTimeout(() => { AppState.isGrading = false; }, ms(300));
             }
             return;
         }
@@ -1238,7 +1247,7 @@ async function evaluateAnswer(submittedAnswer) {
 
             AppState.completedCount++;
 
-            setTimeout(() => loadNextQuestion(), 500);
+            setTimeout(() => loadNextQuestion(), ms(500));
             return;
         }
 
@@ -1286,7 +1295,7 @@ async function evaluateAnswer(submittedAnswer) {
                 processCorrectAnswerVisuals(currentQuestion);
             } else {
                 flashElementColor(visualTarget, 'var(--error-color)');
-                setTimeout(() => { AppState.isGrading = false; }, 300);
+                setTimeout(() => { AppState.isGrading = false; }, ms(300));
             }
             return;
         }
@@ -1316,7 +1325,7 @@ async function evaluateAnswer(submittedAnswer) {
                 processCorrectAnswerVisuals(currentQuestion);
             } else {
                 flashElementColor(visualTarget, 'var(--error-color)');
-                setTimeout(() => { AppState.isGrading = false; }, 300);
+                setTimeout(() => { AppState.isGrading = false; }, ms(300));
             }
             return;
         }
@@ -1349,7 +1358,7 @@ async function evaluateAnswer(submittedAnswer) {
                 UI.promptText.innerHTML = html;
                 UI.answerInput.value = '';
                 UI.answerInput.focus();
-                setTimeout(() => { AppState.isGrading = false; }, 300);
+                setTimeout(() => { AppState.isGrading = false; }, ms(300));
                 return; // Stop here and wait for them to draw it
             }
 
@@ -1405,19 +1414,12 @@ function gradeClassQuestion(question, submittedAnswer) {
     if (result.correct && question.readText && UI.audioToggleCorrectCheckbox && UI.audioToggleCorrectCheckbox.checked) speakJapanese(question.readText);
     // a miss: retype (or choose) the correct answer -- if the setting is on; never for kun'yomi-or-on'yomi,
     // where pressing a button again adds nothing over reading the answer
-    if (!result.correct && retypeAfterMiss(question)) { startRetype(question); return; }
-    waitForNext(() => {
-        if (!result.correct) { requeueMissed(); loadNextQuestion(); return; }
-        const q = AppState.studyQueue.shift();
-        if (q.step === 1) {              // answered right after an earlier miss: one more check later
-            q.step = 2;
-            const finalDelay = parseInt(UI.srsFinalDelay?.value, 10) || 10;
-            AppState.studyQueue.splice(Math.min(finalDelay, AppState.studyQueue.length), 0, q);
-        } else {
-            AppState.completedCount++;
-        }
-        loadNextQuestion();
-    });
+    StudyFlow.afterAnswer(question, result.correct, { retype: retypeAfterMiss(question), grade: classGrade });
+}
+
+// Class grading, also used for the retype
+function classGrade(q, answer) {
+    return KB1Core.grade(q, answer, findWordById);
 }
 
 // After an answer (correct or not) in word → reading (and ※ special): each kanji of the word shows its readings
@@ -1461,84 +1463,12 @@ function retypeAfterMiss(question) {
     return (!box || box.checked) && question.qtype !== 'kanji-onkun';
 }
 
-// Missed: the card comes back a few cards later
-function requeueMissed() {
-    const q = AppState.studyQueue.shift();
-    q.step = 1;
-    const initialDelay = parseInt(UI.srsInitialDelay?.value, 10) || 4;
-    AppState.studyQueue.splice(Math.min(initialDelay, AppState.studyQueue.length), 0, q);
-}
-
-// After a miss (or Reveal): the feedback stays, and the correct answer has to be typed -- graded by the
-// same rules as the first try -- or, for buttons, the correct button chosen. Skip (click / tap only) bypasses.
-function startRetype(question) {
-    AppState.kb1Retype = question;
-    AppState.isGrading = false;
-    const typed = !question.choices;
-    UI.revealBtn.classList.add('hidden');
-    UI.skipBtn.classList.remove('hidden');
-    UI.skipBtn.tabIndex = -1;            // no keyboard route to Skip here: click / tap only
-    UI.skipBtn.title = 'Move on without retyping (the card still comes back later)';
-    if (typed) {
-        UI.answerInput.classList.remove('hidden');
-        UI.answerInput.readOnly = false;
-        UI.answerInput.value = '';
-        AppState.retypePlaceholder = UI.answerInput.placeholder;
-        UI.answerInput.placeholder = 'Type the correct answer…';
-        UI.submitBtn.textContent = 'Next →';
-        UI.submitBtn.classList.remove('hidden');
-        UI.submitBtn.disabled = true;     // greyed out until something is typed
-        if (UI.kb1NoneBtn) UI.kb1NoneBtn.classList.toggle('hidden', !question.allowNone);
-        UI.answerInput.focus();
-    } else {
-        if (UI.choiceBtnsContainer) UI.choiceBtnsContainer.classList.remove('answered');
-        if (UI.kb1NoneBtn) UI.kb1NoneBtn.classList.add('hidden');
-        document.activeElement && document.activeElement.blur && document.activeElement.blur();
-    }
-}
-
-function checkRetype(answer) {
-    const q = AppState.kb1Retype;
-    const typed = !q.choices;
-    if (typed && String(answer || '').trim() === '' && !KB1Core.grade(q, '', findWordById).correct) return;   // empty Enter: nothing
-    const ok = KB1Core.grade(q, answer, findWordById).correct;
-    const target = typed ? UI.answerInput : UI.choiceBtnsContainer;
-    if (!ok) {
-        flashElementColor(target, 'var(--error-color)');
-        if (typed) { UI.answerInput.value = ''; UI.submitBtn.disabled = true; UI.answerInput.focus(); }
-        return;
-    }
-    flashElementColor(target, 'var(--success-color)');
-    AppState.isGrading = true;
-    endRetype();
-    requeueMissed();
-    setTimeout(() => { AppState.isGrading = false; loadNextQuestion(); }, 300);
-}
-
-function skipRetype() {
-    if (!AppState.kb1Retype || AppState.isGrading) return;
-    endRetype();
-    requeueMissed();
-    if (UI.choiceBtnsContainer) clearElementFlash(UI.choiceBtnsContainer);
-    clearElementFlash(UI.answerInput);
-    loadNextQuestion();
-}
-
-function endRetype() {
-    if (!AppState.kb1Retype) return;
-    AppState.kb1Retype = null;
-    UI.skipBtn.removeAttribute('tabindex');
-    UI.skipBtn.title = 'Skip this card without marking it correct or incorrect';
-    if (AppState.retypePlaceholder != null) UI.answerInput.placeholder = AppState.retypePlaceholder;
-    AppState.retypePlaceholder = null;
-    UI.submitBtn.textContent = 'Submit';
-    UI.submitBtn.disabled = false;
-}
-
-// Retype: Next → is usable only once something is typed
-UI.answerInput.addEventListener('input', () => {
-    if (AppState.kb1Retype && !AppState.kb1Retype.choices) UI.submitBtn.disabled = UI.answerInput.value.trim() === '';
-});
+// The answer flow lives in study_flow.js; these keep the old names for the call sites here.
+const requeueMissed = () => StudyFlow.requeueMissed();
+const startRetype = question => StudyFlow.startRetype(question, classGrade);
+const checkRetype = answer => StudyFlow.checkRetype(answer);
+const skipRetype = () => StudyFlow.skipRetype();
+const endRetype = () => StudyFlow.endRetype();
 
 // --- 漢字基礎１ mock exam ---
 function startExamState(opts) {
@@ -1606,35 +1536,9 @@ function practiseMisses(misses) {
     retakeSession();
 }
 
-function waitForNext(continuation) {
-    AppState.pendingNext = continuation;
-    AppState.isGrading = false;
-    UI.submitBtn.textContent = 'Next →';
-    UI.submitBtn.classList.remove('hidden');
-    UI.skipBtn.classList.add('hidden');
-    UI.revealBtn.classList.add('hidden');
-    if (UI.kb1NoneBtn) UI.kb1NoneBtn.classList.add('hidden');
-    UI.answerInput.readOnly = true;
-    if (UI.choiceBtnsContainer) UI.choiceBtnsContainer.classList.add('answered');
-    UI.submitBtn.focus();
-}
-
-function clearPendingNext() {
-    endRetype();
-    AppState.pendingNext = null;
-    UI.submitBtn.textContent = 'Submit';
-    UI.skipBtn.classList.remove('hidden');
-    UI.answerInput.readOnly = false;
-    if (UI.choiceBtnsContainer) UI.choiceBtnsContainer.classList.remove('answered');
-}
-
-function runPendingNext() {
-    const next = AppState.pendingNext;
-    clearPendingNext();
-    if (UI.choiceBtnsContainer) clearElementFlash(UI.choiceBtnsContainer);
-    clearElementFlash(UI.answerInput);
-    if (next) next();
-}
+const waitForNext = continuation => StudyFlow.waitForNext(continuation);
+const clearPendingNext = () => StudyFlow.clearPendingNext();
+const runPendingNext = () => StudyFlow.runPendingNext();
 
 // Skips the current card without marking it correct or incorrect -- no SRS
 // penalty, no "completed" credit. For a bad/broken card (data error) or a
@@ -1642,9 +1546,9 @@ function runPendingNext() {
 // total along with the queue so "completed / total" still reaches 100%
 // instead of permanently falling short by one for every skipped card.
 function skipCurrentQuestion() {
-    if (AppState.pendingNext || AppState.kb1Retype) return;
+    if (AppState.pendingNext || AppState.retypeQ) return;
     const now = Date.now();
-    if (AppState.isGrading || (now - AppState.lastSubmitTime < 300)) return;
+    if (AppState.isGrading || (now - AppState.lastSubmitTime < ms(300))) return;
     if (AppState.studyQueue.length === 0) return;
     if (AppState.exam) {                 // mock exam: a skipped question is recorded as unanswered
         AppState.isGrading = true;
@@ -1671,7 +1575,7 @@ function skipCurrentQuestion() {
     setTimeout(() => {
         AppState.isGrading = false;
         loadNextQuestion();
-    }, 150);
+    }, ms(150));
 }
 
 // Colours one multiple-choice button by its text (class questions)
@@ -1712,12 +1616,12 @@ function processCorrectAnswerVisuals(currentQuestion) {
         delay = dynamicDelay; 
     }
 
-    setTimeout(() => loadNextQuestion(), delay);
+    setTimeout(() => loadNextQuestion(), ms(delay));
 }
 
 function handleIncorrectAnswer(questionToRequeue, visualTarget) {
     if (AppState.isCorrectionMode) {
-        setTimeout(() => { AppState.isGrading = false; }, 300);
+        setTimeout(() => { AppState.isGrading = false; }, ms(300));
         return;
     }
     
@@ -1762,7 +1666,7 @@ function handleIncorrectAnswer(questionToRequeue, visualTarget) {
         speakJapanese(questionToRequeue.readText);
     }
 
-    setTimeout(() => { AppState.isGrading = false; }, 300);
+    setTimeout(() => { AppState.isGrading = false; }, ms(300));
 }
 
 // --- UTILITIES ---
@@ -2477,6 +2381,12 @@ function saveSettings() {
     const checkboxes = UI.settingsSection.querySelectorAll('input[type="checkbox"]');
     const settingsState = {};
     
+    // Subset ticks of the other vocabulary tabs aren't on the page: keep their saved values
+    // (old shared subset-<i> keys are not carried over, so they are dropped here)
+    try {
+        const prev = JSON.parse(localStorage.getItem('japaneseStudyApp_Settings') || '{}');
+        for (const [k, v] of Object.entries(prev)) if (/^subset-(verb|adjective|noun)-\d+$/.test(k)) settingsState[k] = v;
+    } catch (_) { /* unreadable: start fresh */ }
     checkboxes.forEach(cb => {
         const key = settingsKey(cb);
         if (key) settingsState[key] = cb.checked;
@@ -2731,7 +2641,7 @@ UI.submitBtn.addEventListener('click', () => {
 
 if (UI.skipBtn) {
     UI.skipBtn.addEventListener('click', (e) => {
-        if (AppState.kb1Retype) { if (e.detail > 0) skipRetype(); return; }
+        if (AppState.retypeQ) { if (e.detail > 0) skipRetype(); return; }
         skipCurrentQuestion();
     });
 }
@@ -2831,7 +2741,7 @@ UI.revealBtn.addEventListener('click', () => {
     }
 
     if (AppState.currentCategory === 'kb1' && !isReadingQuestion(AppState.studyQueue[0])) {
-        if (AppState.isGrading || AppState.pendingNext || AppState.kb1Retype || AppState.exam || AppState.studyQueue.length === 0) return;
+        if (AppState.isGrading || AppState.pendingNext || AppState.retypeQ || AppState.exam || AppState.studyQueue.length === 0) return;
         AppState.isGrading = true;
         gradeClassQuestion(AppState.studyQueue[0], null);
         return;
