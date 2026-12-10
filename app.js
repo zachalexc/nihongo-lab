@@ -180,12 +180,19 @@ function shuffleArray(array) {
     return shuffled;
 }
 
+// Course tabs: the class section ('kb1', window.KB1) and, from round 9, the public Kanji Course
+// ('course', window.Course). Both run kb1_core.js on a bundle of the same shape.
+function isCourseCat(c = AppState.currentCategory) { return c === 'kb1' || c === 'course'; }
+function activeCourse(c = AppState.currentCategory) {
+    return c === 'kb1' ? (window.KB1 || null) : c === 'course' ? (window.Course || null) : null;
+}
+
 // Mode checks shared by the tabs. The 漢字基礎１ tab runs the same modes on class data.
 function isGroupMode() {
-    return AppState.currentStudyMode === 'group' && (AppState.currentCategory === 'verb' || AppState.currentCategory === 'kb1');
+    return AppState.currentStudyMode === 'group' && (AppState.currentCategory === 'verb' || isCourseCat());
 }
 function isFlashMode() {
-    return (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'kb1') &&
+    return (AppState.currentCategory === 'sentence' || isCourseCat()) &&
         (AppState.currentStudyMode === 'flash' || AppState.currentStudyMode === 'listening');
 }
 
@@ -255,13 +262,13 @@ function switchTab(category) {
         AppState.currentStudyMode = document.querySelector('input[name="verb-study-mode"]:checked')?.value || 'translation';
     } else if (category === 'dev') {
         AppState.currentStudyMode = 'reading';
-    } else if (category === 'kb1') {
-        AppState.currentStudyMode = document.querySelector('input[name="kb1-mode"]:checked')?.value || 'kb1-reading-typed';
+    } else if (isCourseCat(category)) {
+        AppState.currentStudyMode = document.querySelector(`input[name="${category}-mode"]:checked`)?.value || 'kb1-reading-typed';
     } else if (category === 'jlpt') {
         AppState.currentStudyMode = 'jlpt-endless';
     }
 
-    const targetId = (category === 'dev' || category === 'kb1' || category === 'jlpt') ? `tab-${category}` : `tab-${category}s`;
+    const targetId = (category === 'dev' || isCourseCat(category) || category === 'jlpt') ? `tab-${category}` : `tab-${category}s`;
 
     // Update active class on the tab buttons
     UI.tabBtns.forEach(btn => {
@@ -274,16 +281,16 @@ function switchTab(category) {
     });
 
     // Toggle visibility of specific settings groups for Sentences, Dev and 漢字基礎１ tabs
-    const hideCommonGroups = category === 'sentence' || category === 'dev' || category === 'kb1' || category === 'jlpt';
+    const hideCommonGroups = category === 'sentence' || category === 'dev' || isCourseCat(category) || category === 'jlpt';
     [UI.jlptSettingsGroup, UI.subsetSettingsGroup, UI.audioSettingsGroup, UI.kanjiSettingsGroup, UI.answerSettingsGroup].forEach(group => {
         if (group) group.classList.toggle('hidden', hideCommonGroups);
     });
     // Class questions read the answer aloud like the vocabulary tabs, so keep the audio options there
-    if (category === 'kb1' && UI.audioSettingsGroup) UI.audioSettingsGroup.classList.remove('hidden');
+    if (isCourseCat(category) && UI.audioSettingsGroup) UI.audioSettingsGroup.classList.remove('hidden');
     // Endless: the shared controls move into the visible tab; the JLPT word list loads the first time its tab is shown
     if (window.Endless) {
         if (category === 'jlpt') window.Endless.jlptShown();
-        else if (category === 'kb1') window.Endless.attachShared('kb1');
+        else if (category === 'kb1') window.Endless.attachShared('kb1');     // class only (Endless is paused for the course)
     }
 
     // Refresh the UI state for the selected category
@@ -373,7 +380,7 @@ function renderSubsetCheckboxes() {
     if (!AppState.omniDatabase) return;
 
     // Handle Sentences, Dev and 漢字基礎１ category transition
-    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || AppState.currentCategory === 'kb1' || AppState.currentCategory === 'jlpt') {
+    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || isCourseCat() || AppState.currentCategory === 'jlpt') {
         // UI is now handled statically by the number inputs in HTML
         return;
     }
@@ -446,7 +453,7 @@ function renderSubsetCheckboxes() {
 function getFilteredAndChunkedVocab() {
     if (!AppState.omniDatabase) return [];
 
-    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || AppState.currentCategory === 'kb1' || AppState.currentCategory === 'jlpt') {
+    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || isCourseCat() || AppState.currentCategory === 'jlpt') {
         return [];
     }
 
@@ -503,8 +510,8 @@ function updateLiveEstimator() {
         return;
     }
     // --- 漢字基礎１ CATEGORY ESTIMATOR ---
-    if (AppState.currentCategory === 'kb1') {
-        UI.estimatorText.innerHTML = window.KB1 ? window.KB1.estimateHtml() : 'Estimated Flashcards: <span>Locked</span>';
+    if (isCourseCat()) {
+        UI.estimatorText.innerHTML = activeCourse() ? activeCourse().estimateHtml() : 'Estimated Flashcards: <span>Locked</span>';
         return;
     }
 
@@ -722,14 +729,14 @@ function initializeSession() {
     }
     // --- 漢字基礎１ (class section): the class data is in the app's own formats, so the existing
     // modes use the shared builders; only the class-only modes come from kb1_core.js ---
-    if (AppState.currentCategory === 'kb1') {
+    if (isCourseCat()) {
         // Endless mode runs its own session screen (endless.js); nothing else here changes.
         if (AppState.currentStudyMode === 'kb1-endless') {
-            const es = window.KB1 && window.Endless ? window.KB1.endlessSource() : null;
+            const es = activeCourse() && window.Endless ? activeCourse().endlessSource() : null;
             if (es) window.Endless.start(es);
             return;
         }
-        const src = window.KB1 ? window.KB1.source() : null;
+        const src = activeCourse() ? activeCourse().source() : null;
         if (!src) return;
         const mode = AppState.currentStudyMode;
         if (mode === 'translation') rawQuestions = buildNounQuestions(src.words);
@@ -947,8 +954,8 @@ function initializeSession() {
     UI.settingsSection.classList.add('hidden');
     UI.studySection.classList.remove('hidden');
     // 漢字基礎１ sessions get their own layout tweaks (phone spacing, sentence size, answer hint)
-    UI.studySection.querySelector('.study-card')?.classList.toggle('kb1-session', AppState.currentCategory === 'kb1');
-    UI.answerInput.placeholder = AppState.currentCategory === 'kb1' ? 'Type the reading in kana…' : 'Type answer in romaji or kana...';
+    UI.studySection.querySelector('.study-card')?.classList.toggle('kb1-session', isCourseCat());
+    UI.answerInput.placeholder = isCourseCat() ? 'Type the reading in kana…' : 'Type answer in romaji or kana...';
     
     if (AppState.currentStudyMode === 'flash' || AppState.currentStudyMode === 'listening') {
         UI.revealBtn.textContent = 'End Session';
@@ -960,7 +967,7 @@ function initializeSession() {
 
 // True when the question is a sentence to read (Sentences/Dev reading mode, or a class sentence)
 function isReadingQuestion(question) {
-    if (AppState.currentCategory === 'kb1') return AppState.currentStudyMode === 'reading';
+    if (isCourseCat()) return AppState.currentStudyMode === 'reading';
     return (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev') && AppState.currentStudyMode === 'reading';
 }
 
@@ -988,7 +995,7 @@ function renderChoiceButtons(question) {
 }
 
 function toggleUIInputs() {
-    if (AppState.currentCategory === 'kb1' && !isGroupMode()) {   // chosen per question in loadNextQuestion
+    if (isCourseCat() && !isGroupMode()) {   // chosen per question in loadNextQuestion
         UI.groupBtnsContainer.classList.add('hidden');
         return;
     }
@@ -1013,7 +1020,7 @@ async function loadNextQuestion() {
     const currentQuestion = AppState.studyQueue[0];
 
     // Class questions switch between typed answers, buttons and sentences from card to card
-    if (AppState.currentCategory === 'kb1' && UI.choiceBtnsContainer && !isGroupMode() && !isFlashMode()) {
+    if (isCourseCat() && UI.choiceBtnsContainer && !isGroupMode() && !isFlashMode()) {
         const isChoice = !!currentQuestion.choices;
         UI.choiceBtnsContainer.classList.toggle('hidden', !isChoice);
         UI.answerInput.classList.toggle('hidden', isChoice);
@@ -1217,7 +1224,7 @@ async function evaluateAnswer(submittedAnswer) {
         // --- END READING MODE BLOCK ---
 
         // --- 漢字基礎１: every other class question is graded the same way, then waits for Enter / Next ---
-        if (AppState.currentCategory === 'kb1') {
+        if (isCourseCat()) {
             gradeClassQuestion(currentQuestion, submittedAnswer);
             return;
         }
@@ -1322,7 +1329,7 @@ async function evaluateAnswer(submittedAnswer) {
 
             // Partial Success Intercept: They typed kana, but Practice Mode wants Kanji
             // (never for class questions: the class exam doesn't test writing kanji)
-            if (practiceModeOn && hasKanji && !currentQuestion._isExactKanjiMatch && AppState.currentCategory !== 'kb1') {
+            if (practiceModeOn && hasKanji && !currentQuestion._isExactKanjiMatch && !isCourseCat()) {
                 AppState.isKanjiDrawingMode = true;
                 flashElementColor(visualTarget, 'var(--accent-color)'); // Blue "Info" flash
 
@@ -1362,7 +1369,7 @@ async function evaluateAnswer(submittedAnswer) {
 // --- 漢字基礎１: feedback, then Enter / Next ---
 // Shows the result and the full answer, then waits; the queue moves on only when the user says so.
 function gradeClassQuestion(question, submittedAnswer) {
-    const result = KB1Core.grade(question, submittedAnswer, findWordById);
+    const result = KB1Core.grade(question, submittedAnswer, findWordById, courseWording());
     if (AppState.exam) {                 // mock exam: no feedback, just record and move on
         AppState.exam.records.push({ q: question, answer: submittedAnswer, correct: result.correct });
         AppState.studyQueue.shift();
@@ -1372,7 +1379,7 @@ function gradeClassQuestion(question, submittedAnswer) {
     }
     // Endless mode evidence: first answers to typed word → reading questions (not re-asks, retypes,
     // multiple choice or the exam). Fire-and-forget: the class flow never waits on it.
-    if (question.qtype === 'reading-typed' && !question.step && window.Endless && window.KB1) {
+    if (question.qtype === 'reading-typed' && !question.step && window.Endless && window.KB1 && AppState.currentCategory === 'kb1') {
         try { window.Endless.recordExternal(window.KB1.findWord(question.wordId), result.correct, Date.now()); } catch (e) { /* never blocks */ }
     }
     const target = question.choices ? UI.choiceBtnsContainer : UI.answerInput;
@@ -1394,21 +1401,28 @@ function gradeClassQuestion(question, submittedAnswer) {
 
 // Class grading, also used for the retype
 function classGrade(q, answer) {
-    return KB1Core.grade(q, answer, findWordById);
+    return KB1Core.grade(q, answer, findWordById, courseWording());
+}
+// The open course's wording for kb1_core.js (undefined = the class wording)
+function courseWording() {
+    const c = activeCourse();
+    return c && c.wording ? c.wording() : undefined;
 }
 
 // After an answer (correct or not) in word → reading (and ※ special): each kanji of the word shows its readings
 // on hover (PC; the CSS only shows it for a mouse). The next card re-renders the prompt, so it goes away by itself.
 const KANJI_HOVER_QTYPES = new Set(['reading-typed', 'reading-mc', 'special-typed', 'special-mc']);
 function addKanjiHover(question) {
-    if (!KANJI_HOVER_QTYPES.has(question.qtype) || !window.KB1 || !KB1.kanjiByChar) return;
+    const C = activeCourse();
+    if (!KANJI_HOVER_QTYPES.has(question.qtype) || !C || !C.kanjiByChar) return;
     const w = findWordById(question.wordId);
     const el = UI.promptText.querySelector('.kb1-word');
     if (!w || !w.kb1 || !el) return;
     const tag = el.querySelector('.kb1-extra-tag');          // ※ mode: keep the "extra" label
     const furigana = !!el.querySelector('ruby');              // keep the prompt's furigana (setting on), or none
-    el.innerHTML = KB1Core.wordHoverHtml(w, KB1.kanjiByChar(), furigana,
-        { furiKanji: KB1.furiKanjiByChar ? KB1.furiKanjiByChar() : undefined, extra: KB1.kanjiExtra ? KB1.kanjiExtra() : undefined }) + (tag ? ' ' + tag.outerHTML : '');
+    el.innerHTML = KB1Core.wordHoverHtml(w, C.kanjiByChar(), furigana,
+        { furiKanji: C.furiKanjiByChar ? C.furiKanjiByChar() : undefined, extra: C.kanjiExtra ? C.kanjiExtra() : undefined,
+          ...(C.wording && C.wording() ? { wording: C.wording() } : {}) }) + (tag ? ' ' + tag.outerHTML : '');
     el.classList.add('kb1-word-hover');
     const fb = UI.promptText.querySelector('.kb1-feedback');
     if (fb) fb.insertAdjacentHTML('beforeend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
@@ -2068,7 +2082,7 @@ function finishSession() {
     UI.revealBtn.onclick = resetToSettings;
     UI.skipBtn.classList.add('hidden');     // nothing left to skip (clearPendingNext above showed it again)
     // 漢字基礎１: Reveal was hidden during the session -- show Back to Settings instead
-    if (AppState.currentCategory === 'kb1') {
+    if (isCourseCat()) {
         UI.revealBtn.classList.remove('hidden');
     }
 }
@@ -2078,7 +2092,7 @@ function retakeSession() {
     UI.studySection.querySelector('.study-card')?.classList.remove('kb1-wide');
     if (UI.kb1PractiseBtn) UI.kb1PractiseBtn.classList.add('hidden');
     AppState.studyQueue = [...AppState.initialQueue];
-    AppState.studyQueue.forEach(q => { if (q.kb1 || AppState.currentCategory !== 'kb1') q.step = 0; });
+    AppState.studyQueue.forEach(q => { if (q.kb1 || !isCourseCat()) q.step = 0; });
     AppState.completedCount = 0;
     AppState.readingRevealed = false;
     AppState.isKanjiDrawingMode = false;
@@ -2321,7 +2335,8 @@ function renderReadingSentence(japaneseText, components, activeIndex) {
 
 // A word by id: the app's vocabulary, then the unlocked class vocabulary (same format).
 function findWordById(id) {
-    return AppState.omniDatabase.find(word => word.id === id) || (window.KB1 ? window.KB1.findWord(id) : null);
+    return AppState.omniDatabase.find(word => word.id === id) || (window.KB1 ? window.KB1.findWord(id) : null)
+        || (window.Course ? window.Course.findWord(id) : null);
 }
 
 // Helper function to find an exact string match in the base or explicit forms.
@@ -2525,8 +2540,8 @@ function loadSettings() {
             AppState.currentStudyMode = UI.settingsSection.querySelector('input[name="verb-study-mode"]:checked')?.value || 'translation';
         } else if (AppState.currentCategory === 'dev') {
             AppState.currentStudyMode = 'reading';
-        } else if (AppState.currentCategory === 'kb1') {
-            AppState.currentStudyMode = UI.settingsSection.querySelector('input[name="kb1-mode"]:checked')?.value || 'kb1-reading-typed';
+        } else if (isCourseCat()) {
+            AppState.currentStudyMode = UI.settingsSection.querySelector(`input[name="${AppState.currentCategory}-mode"]:checked`)?.value || 'kb1-reading-typed';
         }
         
         if (settingsState['sentenceSubsetStart']) UI.sentenceSubsetStart.value = settingsState['sentenceSubsetStart'];
@@ -2779,7 +2794,7 @@ UI.revealBtn.addEventListener('click', () => {
         return;
     }
 
-    if (AppState.currentCategory === 'kb1' && !isReadingQuestion(AppState.studyQueue[0])) {
+    if (isCourseCat() && !isReadingQuestion(AppState.studyQueue[0])) {
         if (AppState.isGrading || AppState.pendingNext || AppState.retypeQ || AppState.exam || AppState.studyQueue.length === 0) return;
         AppState.isGrading = true;
         gradeClassQuestion(AppState.studyQueue[0], null);
@@ -2788,7 +2803,7 @@ UI.revealBtn.addEventListener('click', () => {
 
     if (AppState.studyQueue.length > 0) {
         if (AppState.isGrading || AppState.pendingNext || AppState.retypeQ) return;
-        if (!isReadingQuestion(AppState.studyQueue[0]) && AppState.currentCategory !== 'kb1') {
+        if (!isReadingQuestion(AppState.studyQueue[0]) && !isCourseCat()) {
             AppState.isGrading = true;
             mainAnswered(AppState.studyQueue[0], false, isGroupMode() ? UI.groupBtnsContainer : UI.answerInput);
             return;
@@ -2933,7 +2948,7 @@ UI.settingsSection.addEventListener('change', (e) => {
 UI.tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
         const tabKey = btn.dataset.tab.replace('tab-', '');
-        const category = (tabKey === 'dev' || tabKey === 'kb1' || tabKey === 'jlpt') ? tabKey : tabKey.slice(0, -1);
+        const category = (tabKey === 'dev' || isCourseCat(tabKey) || tabKey === 'jlpt') ? tabKey : tabKey.slice(0, -1);
         switchTab(category);
     });
 });
