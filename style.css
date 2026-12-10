@@ -973,3 +973,14 @@ input[type="range"]::-moz-range-thumb {
 #endless-prompt .endless-sib .endless-here { display: inline; margin: 0; font-size: inherit; color: var(--text-primary); }
 .endless-hint.endless-other { color: var(--accent-color); }
 .endless-feedback .endless-also { font-size: 0.9rem; color: var(--text-secondary); margin-top: 0.4rem; }
+/* Kanji Course tab (round 9): loading line, Units per level */
+.course-loading { padding: 2rem 1rem; text-align: center; color: var(--text-secondary); font-size: 0.95rem; }
+.course-error { color: var(--error-color); font-size: 0.85rem; margin-top: 0.5rem; min-height: 1.2rem; max-width: 420px; margin-left: auto; margin-right: auto; }
+.course-units { display: flex; flex-direction: column; gap: 0.5rem; }
+.course-level { border: 1px solid var(--border-color); border-radius: 8px; padding: 0.4rem 0.75rem; }
+.course-level > summary { cursor: pointer; font-size: 0.95rem; color: var(--text-primary); padding: 0.25rem 0; }
+.course-level-name { font-weight: 600; }
+.course-level-info, .course-level-count, .course-unit-info { font-size: 0.8rem; color: var(--text-secondary); }
+.course-unit-info { margin-left: 0.35rem; }
+.course-whole-level { margin: 0.4rem 0; font-weight: 600; }
+.course-credits a { color: var(--accent-color); }

@@ -5,12 +5,14 @@
 // The data is decrypted in memory only and is gone on page reload (as on the Dev tab).
 //
 // CourseTab(cfg) builds such a tab for any course bundle in this shape: the class (window.KB1, below)
-// or the public Kanji Course (COURSE_CONFIG; wired to its own tab in a later round).
+// or the public Kanji Course (window.Course from COURSE_CONFIG, round 9).
 //   cfg.prefix    DOM id / data-attribute / radio-name prefix ('kb1' -> #kb1-..., data-kb1-step, kb1-mode)
 //   cfg.load      async (ctx, password) -> bundle
 //   cfg.wording   user-facing strings for kb1_core.js (undefined = the class wording)
 //   cfg.floorStep course kanji always counted as known (undefined = class default 6; public course 0)
 //   cfg.text      tab strings (unit names, alerts); cfg.renderInfo(data, $) writes the data line
+//   cfg.public    no password: open() loads meta + index (cfg.loadMeta) when the tab is shown and draws the
+//                 Units; prepare() loads the level files of the ticked Units (cfg.loadLevel) on Start
 function CourseTab(cfg) {
     'use strict';
 
@@ -28,6 +30,7 @@ function CourseTab(cfg) {
 
     function init(context) {
         ctx = context;
+        if (cfg.public) { initPublic(); return; }
         const btn = $(`${P}-unlock-btn`), input = $(`${P}-password-input`);
         if (!btn || !input) return;
         btn.addEventListener('click', () => unlock(input.value));
@@ -86,7 +89,7 @@ function CourseTab(cfg) {
     }
 
     function renderInfo() {
-        if (cfg.renderInfo) cfg.renderInfo(data, $);
+        if (cfg.renderInfo) cfg.renderInfo(data, $, cfg.public ? pub : undefined);
     }
 
     // The app's own "learned" list (check to exclude), for the class words.
@@ -94,9 +97,9 @@ function CourseTab(cfg) {
         const container = $(`master-list-${P}`);
         if (!container) return;
         const words = data.vocabulary.filter(w => w.type !== 'kanji')
-            .sort((a, b) => (a.kb1.steps[0] - b.kb1.steps[0]) || (b.kb1.in_class - a.kb1.in_class));
-        ctx.renderMasterList(container, words, T.wordsNoun,
-            w => `${w.base.kanji}（${w.base.kana}） ${w.meaning}${w.kb1.generated ? ' · generated' : w.kb1.in_class ? '' : ' · extra'}`);
+            .sort((a, b) => (a.kb1.steps[0] - b.kb1.steps[0]) || (b.kb1.in_class - a.kb1.in_class) || 0);
+        ctx.renderMasterList(container, words, T.wordsNoun, cfg.learnedLabel ||
+            (w => `${w.base.kanji}（${w.base.kana}） ${w.meaning}${w.kb1.generated ? ' · generated' : w.kb1.in_class ? '' : ' · extra'}`));
     }
 
     function options() {
@@ -123,7 +126,7 @@ function CourseTab(cfg) {
         return document.querySelector(`input[name="${P}-mode"]:checked`)?.value || 'kb1-reading-typed';
     }
 
-    function isUnlocked() { return !!data; }
+    function isUnlocked() { return cfg.public ? !!pub.meta : !!data; }
     function findWord(id) { return byId.get(id) || null; }
     // Kanji for the hover cards after an answer: every class kanji (Basic 1 + all Basic 2 Steps), whatever
     // Steps are selected. Others are "Not a class kanji" and get kanjiExtra() (dictionary meaning).
@@ -140,11 +143,17 @@ function CourseTab(cfg) {
     }
     // Kanji in class words that have no kanji entry: { meaning, on, kun } from KANJIDIC2 (bundle kanjiExtra).
     function kanjiExtra() {
-        if (!extraMap && data) extraMap = new Map(Object.entries(data.kanjiExtra || {}));
+        if (!extraMap && data) {
+            extraMap = new Map(Object.entries(data.kanjiExtra || {}));
+            // public course: course kanji of levels not loaded yet get their card from index.json
+            if (cfg.public && pub.index) for (const [c, [, meaning, on, kun]] of Object.entries(pub.index))
+                if (!kanjiByChar().has(c) && !extraMap.has(c)) extraMap.set(c, { meaning, on, kun });
+        }
         return extraMap || new Map();
     }
 
     function estimateHtml() {
+        if (cfg.public && !ready()) return pubEstimateHtml();
         if (!data) return 'Estimated Flashcards: <span>Locked</span>';
         if (mode() === 'kb1-endless') {
             return window.Endless ? window.Endless.estimateHtml(endlessSource(true)) : 'Recall now: <span>…</span> · Long-term: <span>…</span> · Fading: <span>…</span>';
@@ -155,12 +164,17 @@ function CourseTab(cfg) {
 
     // The entries a session draws from, or null (after telling the user why).
     function source() {
-        if (!data) { alert(T.locked); return null; }
+        if (!data && !(cfg.public && !options().steps.length)) { alert(T.locked); return null; }
         const opts = options();
         if (!opts.steps.length) { alert(T.chooseUnit); return null; }
         if (mode() === 'kb1-kanji' && !opts.kanjiTypes.length) { alert('Please choose at least one question type.'); return null; }
         if (mode() === 'kb1-exam' && !opts.examTypes.length) { alert('Please choose at least one question type.'); return null; }
         // Basic 2 Steps have no sentences yet, generated or from a handout (Step 7's stay in the private folder)
+        if (cfg.public) {
+            if (!ready()) { alert(T.locked); return null; }
+            return { words: KB1Core.selectWords(data, opts), sentences: [], kanji: KB1Core.selectKanji(data, opts),
+                     special: KB1Core.specialWords(data, opts), kanjiAll: data.vocabulary.filter(w => w.type === 'kanji'), opts };
+        }
         const gen = new Set([...(data.meta.generated_steps || []), ...(data.meta.handout_steps || [])]);
         if (KB1Core.SENTENCE_MODES.includes(mode()) && opts.steps.every(st => gen.has(st)) && !KB1Core.selectSentences(data, opts).length) {
             alert(T.noSentences); return null;
@@ -189,9 +203,164 @@ function CourseTab(cfg) {
                  steps, furigana: !$(`${P}-furigana`) || $(`${P}-furigana`).checked };
     }
 
+    // ---- public course (cfg.public): no password, data loaded in two steps ----
+    const pub = { meta: null, index: null, loaded: new Map(), opening: null, failed: false };
+    const LEVEL_ORDER = ['N5', 'N4', 'N3', 'N2', 'N1'];
+    const esc = s => KB1Core.escapeHtml(String(s));
+
+    function initPublic() {
+        document.addEventListener('change', e => { if (e.target.name === `${P}-mode`) showModeOptions(); });
+        showModeOptions();
+        const box = $(`${P}-units`);
+        if (box) box.addEventListener('change', e => {
+            const lv = e.target.getAttribute(`data-${P}-level`);
+            if (lv) box.querySelectorAll(`[data-${P}-step][data-${P}-lv="${lv}"]`).forEach(cb => { cb.checked = e.target.checked; });
+            syncLevels();
+        });
+        const learned = $(`${P}-learned`);
+        if (learned) learned.addEventListener('toggle', () => { if (learned.open) prepare(true); });
+        const tab = $(`tab-${P}`);
+        if (tab && !tab.classList.contains('hidden')) open();      // tab shown before the app finished starting
+    }
+
+    // Called when the tab is shown: meta + index, then the Units list (once).
+    function open() {
+        if (pub.meta) return Promise.resolve(true);
+        if (!ctx) return Promise.resolve(false);                    // init() opens it if the tab is already shown
+        if (pub.opening) return pub.opening;
+        const msg = $(`${P}-loading-msg`), err = $(`${P}-error-msg`);
+        if (msg) msg.textContent = T.loading;
+        if (err) err.textContent = '';
+        pub.opening = cfg.loadMeta().then(({ meta, index }) => {
+            if (!meta || !Array.isArray(meta.units) || !meta.levels || !meta.course) throw new Error('Unexpected course data');
+            pub.meta = meta; pub.index = index || {};
+            if (meta.course) cfg.wording = Object.assign({}, cfg.wording, {
+                ...(meta.course.dictTag ? { notOnList: meta.course.dictTag } : {}),
+                ...(meta.course.noWord ? { noWord: meta.course.noWord } : {}),
+                ...(meta.course.notIn ? { notIn: meta.course.notIn } : {}) });
+            renderUnits();
+            renderInfo();
+            $(`${P}-lock-view`).classList.add('hidden');
+            $(`${P}-settings-view`).classList.remove('hidden');
+            ctx.saveSettings();
+            ctx.updateLiveEstimator();
+            return true;
+        }).catch(e => {
+            console.warn(`${P} load failed:`, e);
+            pub.opening = null;
+            if (msg) msg.textContent = '';
+            if (err) err.textContent = navigator.onLine === false ? T.offline : T.loadFailed;
+            return false;
+        });
+        return pub.opening;
+    }
+
+    // The levels with a data file, easiest first; their Units from meta.units.
+    function levels() {
+        return LEVEL_ORDER.filter(lv => pub.meta.levels[lv] && pub.meta.levels[lv].file);
+    }
+    function unitLabel(u) { return `${u.level} · ${pub.meta.course.unit || 'Unit'} ${u.n}`; }
+
+    function renderUnits() {
+        const box = $(`${P}-units`);
+        if (!box) return;
+        const saved = (ctx.savedSetting && ctx.savedSetting('courseUnits')) || cfg.defaultUnits || [];
+        const want = new Set(Array.isArray(saved) ? saved : []);
+        box.innerHTML = levels().map(lv => {
+            const units = pub.meta.units.filter(u => u.level === lv);
+            const L = pub.meta.levels[lv];
+            const open = units.some(u => want.has(`${lv}:${u.n}`));
+            return `<details class="course-level"${open ? ' open' : ''}>` +
+                `<summary><span class="course-level-name">${esc(lv)}</span> <span class="course-level-info">${units.length} ${esc(pub.meta.course.units || 'Units')} · ${L.kanji} kanji · ${L.words} words</span>` +
+                ` <span class="course-level-count" data-${P}-count="${esc(lv)}"></span></summary>` +
+                `<label class="checkbox-label active-option course-whole-level"><input type="checkbox" data-${P}-level="${esc(lv)}"><span class="custom-checkbox"></span>Whole level (${esc(lv)})</label>` +
+                `<div class="checkbox-group">` + units.map(u =>
+                    `<label class="checkbox-label active-option"><input type="checkbox" data-${P}-step="${u.no}" data-${P}-lv="${esc(lv)}" data-${P}-unit="${esc(lv)}:${u.n}"${want.has(`${lv}:${u.n}`) ? ' checked' : ''}>` +
+                    `<span class="custom-checkbox"></span>${esc(unitLabel(u))} <span class="course-unit-info">${u.kanji} kanji · ${u.words} words</span></label>`).join('') +
+                `</div></details>`;
+        }).join('');
+        syncLevels();
+    }
+
+    // Each level's "whole level" box and ticked count follow its Unit boxes.
+    function syncLevels() {
+        const box = $(`${P}-units`);
+        if (!box) return;
+        box.querySelectorAll(`[data-${P}-level]`).forEach(lb => {
+            const lv = lb.getAttribute(`data-${P}-level`);
+            const cbs = Array.from(box.querySelectorAll(`[data-${P}-step][data-${P}-lv="${lv}"]`));
+            const n = cbs.filter(cb => cb.checked).length;
+            lb.checked = n === cbs.length && n > 0;
+            lb.indeterminate = n > 0 && n < cbs.length;
+            const c = box.querySelector(`[data-${P}-count="${lv}"]`);
+            if (c) c.textContent = n ? `(${n} ticked)` : '';
+        });
+    }
+
+    // Saved as labels ("N5:1"), so a rebuild that renumbers the global Units keeps the ticks; null = not drawn yet.
+    function unitLabels() {
+        if (!pub.meta) return null;
+        return ticked('unit');
+    }
+
+    // Levels the ticked Units need: every level up to the hardest ticked one (a word's easier kanji are taught
+    // there, and furigana/hover cards need their entries).
+    function neededLevels() {
+        const steps = ticked('step').map(v => parseInt(v, 10));
+        if (!pub.meta || !steps.length) return [];
+        const lvOf = new Map(pub.meta.units.map(u => [u.no, u.level]));
+        const hardest = Math.max(...steps.map(s => LEVEL_ORDER.indexOf(lvOf.get(s))));
+        return levels().filter(lv => LEVEL_ORDER.indexOf(lv) <= hardest);
+    }
+    function ready() { return !!pub.meta && neededLevels().every(lv => pub.loaded.has(lv)); }
+
+    // On Start (and when the learned list is opened): fetch the missing level files, then rebuild data.
+    async function prepare(quiet) {
+        if (!pub.meta && !(await open())) return false;
+        const need = neededLevels().filter(lv => !pub.loaded.has(lv));
+        if (!need.length) return true;
+        try {
+            const docs = await Promise.all(need.map(lv => cfg.loadLevel(lv, pub.meta.levels[lv])));
+            docs.forEach((d, i) => {
+                if (!d || !Array.isArray(d.vocabulary)) throw new Error('Unexpected level file');
+                pub.loaded.set(need[i], d);
+            });
+        } catch (e) {
+            console.warn(`${P} level load failed:`, e);
+            if (!quiet) alert(navigator.onLine === false ? T.offlineLevel : T.loadFailed);
+            return false;
+        }
+        const docs = levels().filter(lv => pub.loaded.has(lv)).map(lv => pub.loaded.get(lv));
+        data = { meta: { course: pub.meta.course, levels: docs.map(d => d.meta) }, sentences: [],
+                 vocabulary: docs.flatMap(d => d.vocabulary), kanjiExtra: Object.assign({}, ...docs.map(d => d.kanjiExtra || {})) };
+        byId = new Map(data.vocabulary.map(w => [w.id, w]));
+        kanjiMap = null; allKanji = null; extraMap = null;
+        renderInfo();
+        renderLearnedList();
+        ctx.updateLiveEstimator();
+        return true;
+    }
+
+    // Before the level files are loaded: an estimate from meta.units (exact once loaded).
+    function pubEstimateHtml() {
+        if (!pub.meta) return `Estimated Flashcards: <span>${esc(T.loadingShort)}</span>`;
+        const steps = new Set(ticked('step').map(v => parseInt(v, 10)));
+        const units = pub.meta.units.filter(u => steps.has(u.no));
+        if (!units.length) return 'Estimated Flashcards: <span>0</span>';
+        const m = mode();
+        let n;
+        if (m === 'kb1-kanji') n = units.reduce((a, u) => a + u.kanji, 0) * Math.max(1, ticked('kanji-type').length);
+        else if (m === 'kb1-special-typed' || m === 'kb1-special-mc') n = Math.round(units.reduce((a, u) => {
+            const L = pub.meta.levels[u.level], all = pub.meta.units.filter(x => x.level === u.level);
+            return a + (L.special || 0) * u.words / Math.max(1, all.reduce((b, x) => b + x.words, 0));
+        }, 0));
+        else n = units.reduce((a, u) => a + u.words, 0);
+        return `Estimated Flashcards: <span>~${n}</span>`;
+    }
+
     const wording = () => cfg.wording;
     return { init, isUnlocked, findWord, kanjiByChar, furiKanjiByChar, kanjiExtra, estimateHtml, source, endlessSource, mode, options,
-             wording, prefix: P };
+             wording, prefix: P, ...(cfg.public ? { open, prepare, ready, unitLabels } : {}) };
 }
 
 // ---- the class tab (Kanji Basic 1+2): encrypted bundle, class wording ----
@@ -217,12 +386,43 @@ window.KB1 = CourseTab({
             chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 7–12 yet.' },
 });
 
-// ---- the public Kanji Course (round 8: defined only; its tab and loader come in round 9) ----
+// ---- the public Kanji Course (round 9): plain JSON under course/, no password ----
+// meta.json (Units, levels, wording, credits) is fetched network-first when the tab is shown, with index.json
+// (every course kanji: Unit, meaning, readings; ?v=meta.built); a level file (?v=its sha) only on Start.
+// sw.js keeps index + level files cache-first per ?v= (works offline after the first load).
+async function courseFetchJson(url) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    return r.json();
+}
+function courseRenderInfo(data, $, pub) {
+    const el = $('course-data-info');
+    if (!el || !pub || !pub.meta) return;
+    const M = pub.meta, lvs = ['N5', 'N4', 'N3', 'N2', 'N1'].filter(lv => M.levels[lv] && M.levels[lv].file);
+    const kanji = lvs.reduce((a, lv) => a + M.levels[lv].kanji, 0), words = lvs.reduce((a, lv) => a + M.levels[lv].words, 0);
+    el.textContent = `${M.course.title} · ${lvs.length > 1 ? `${lvs[0]}–${lvs[lvs.length - 1]}` : lvs[0]} · ` +
+        `${kanji} kanji · ${words} words · ${M.licence}`;
+}
 window.COURSE_CONFIG = {
     prefix: 'course',
+    public: true,
     floorStep: 0,
+    defaultUnits: ['N5:1'],
     wording: { notOnList: 'dictionary', noWord: 'no course word uses this reading', notIn: 'Not in the course yet' },
-    load: async () => { throw new Error('The Kanji Course loader comes in round 9'); },
+    loadMeta: async () => {
+        const meta = await courseFetchJson('course/meta.json');
+        const index = await courseFetchJson(`course/index.json?v=${encodeURIComponent(meta.built || '')}`);
+        return { meta, index };
+    },
+    loadLevel: (lv, L) => courseFetchJson(`course/${L.file}?v=${encodeURIComponent(L.sha || '')}`),
+    load: async () => { throw new Error('The Kanji Course loads with open() and prepare()'); },
+    renderInfo: courseRenderInfo,
+    learnedLabel: w => `${w.base.kanji}（${w.base.kana}） ${w.meaning} · ${w.jlptLevel}`,
     text: { wordsNoun: 'course words', locked: 'The Kanji Course is still loading.',
-            chooseUnit: 'Please choose at least one Unit.', noSentences: 'The Kanji Course has no sentences.' },
+            chooseUnit: 'Please choose at least one Unit.', noSentences: 'The Kanji Course has no sentences.',
+            loading: 'Loading the course…', loadingShort: 'Loading…',
+            loadFailed: "Couldn't load the Kanji Course. Please check your connection and try again.",
+            offline: "You're offline and the Kanji Course hasn't been downloaded yet. Connect once to load it; after that it works offline.",
+            offlineLevel: "You're offline and these Units haven't been downloaded yet. Connect once and press Start; after that they work offline." },
 };
+window.Course = CourseTab(window.COURSE_CONFIG);

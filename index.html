@@ -7,7 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Nihongo Lab</title>
-    <link rel="stylesheet" href="style.css?v=1.19">
+    <link rel="stylesheet" href="style.css?v=1.20">
     <link rel="manifest" href="manifest.webmanifest?v=1.0">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="theme-color" content="#121212">
@@ -155,6 +155,7 @@
                 <button type="button" class="tab-btn" data-tab="tab-nouns">Nouns</button>
                 <button type="button" class="tab-btn" data-tab="tab-sentences">Sentences</button>
                 <button type="button" class="tab-btn" data-tab="tab-jlpt">JLPT</button>
+                <button type="button" class="tab-btn" data-tab="tab-course">Kanji Course</button>
                 <button type="button" class="tab-btn hidden" data-tab="tab-dev">Dev</button>
                 <button type="button" class="tab-btn" data-tab="tab-kb1">Kanji Basic 1+2</button>
             </div>
@@ -547,6 +548,121 @@
                         <div id="jlpt-shared-host"></div>
                         <div class="kb1-endless-line jlpt-credits">Words: JMdict and JmdictFurigana (EDRDG, CC BY-SA 4.0) · JLPT lists: Jonathan Waller, tanos.co.uk (CC BY) · frequency: wordfreq (CC BY-SA 4.0) · <a href="https://github.com/zachalexc/nihongo-lab/blob/main/JLPT_DATA.md" target="_blank" rel="noopener">sources and licence</a></div>
                     </div>
+                </div>
+            </div>
+
+            <div id="tab-course" class="hidden">
+                <div id="course-lock-view" class="course-loading">
+                    <div id="course-loading-msg">Loading the course…</div>
+                    <div id="course-error-msg" class="course-error"></div>
+                </div>
+                <div id="course-settings-view" class="hidden">
+                    <div class="settings-group" style="margin-bottom: 1rem;">
+                        <div id="course-data-info" style="font-size: 0.8rem; color: var(--text-secondary);"></div>
+                    </div>
+                    <div class="settings-group">
+                        <h3>Units</h3>
+                        <p class="kb1-legend">16 kanji per Unit, in JLPT level order (N5 first). Each Unit's words use only the kanji taught so far, or show furigana.</p>
+                        <div id="course-units" class="course-units"></div>
+                        <div class="checkbox-group" style="margin-top: 0.75rem;">
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-retype" checked>
+                                <span class="custom-checkbox"></span>
+                                Retype the correct answer after a miss
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-okurigana">
+                                <span class="custom-checkbox"></span>
+                                Require okurigana (kun'yomi typed as full words)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-furigana" checked>
+                                <span class="custom-checkbox"></span>
+                                Furigana over kanji not yet in your Units
+                            </label>
+                        </div>
+                    </div>
+                    <div class="settings-group">
+                        <h3>Study Mode</h3>
+                        <div class="checkbox-group">
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-reading-typed" checked>
+                                <span class="custom-checkbox"></span>
+                                Word → reading (type it)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-reading-mc">
+                                <span class="custom-checkbox"></span>
+                                Word → reading (choose)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-meaning-mc">
+                                <span class="custom-checkbox"></span>
+                                Word → meaning (choose)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-kanji">
+                                <span class="custom-checkbox"></span>
+                                Kanji readings (訓読み・音読み)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-which-typed">
+                                <span class="custom-checkbox"></span>
+                                Which reading is used (type it)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-which-mc">
+                                <span class="custom-checkbox"></span>
+                                Which reading is used (choose)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-special-typed">
+                                <span class="custom-checkbox"></span>
+                                ※ Special readings (type it)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-special-mc">
+                                <span class="custom-checkbox"></span>
+                                ※ Special readings (choose)
+                            </label>
+                        </div>
+                        <div id="course-kanji-options" class="hidden">
+                            <div class="kb1-mode-label">Kanji question types</div>
+                            <p class="kb1-legend" lang="ja">訓読み <b>kun'yomi</b> = the Japanese reading (often with okurigana, e.g. い(きる)) · 音読み <b>on'yomi</b> = the reading from Chinese (e.g. せい in 学生)</p>
+                            <div class="checkbox-group">
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-kq-kun-typed" data-course-kanji-type="kun-typed" checked>
+                                <span class="custom-checkbox"></span>
+                                Write the kun'yomi 訓 (Japanese reading)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-kq-on-typed" data-course-kanji-type="on-typed" checked>
+                                <span class="custom-checkbox"></span>
+                                Write the on'yomi 音 (Chinese reading)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-kq-kun-mc" data-course-kanji-type="kun-mc">
+                                <span class="custom-checkbox"></span>
+                                Choose the kun'yomi 訓 (Japanese reading)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-kq-on-mc" data-course-kanji-type="on-mc">
+                                <span class="custom-checkbox"></span>
+                                Choose the on'yomi 音 (Chinese reading)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="checkbox" id="course-kq-onkun" data-course-kanji-type="onkun" checked>
+                                <span class="custom-checkbox"></span>
+                                Kun'yomi or on'yomi?
+                            </label>
+                            </div>
+                        </div>
+                    </div>
+                    <details class="master-list-accordion" id="course-learned">
+                        <summary>Learned Words (Check to Exclude)</summary>
+                        <div class="checkbox-grid" id="master-list-course"></div>
+                    </details>
+                    <p class="kb1-footnote course-credits">Kanji readings: KANJIDIC2 · words and glosses: JMdict · furigana: JmdictFurigana (EDRDG and Doublevil, CC BY-SA 4.0) · JLPT levels: Jonathan Waller, tanos.co.uk (CC BY) · frequency: wordfreq (CC BY-SA 4.0) · course data CC BY-SA 4.0 · <a href="https://github.com/zachalexc/nihongo-lab/blob/main/course/COURSE_DATA.md" target="_blank" rel="noopener">sources and licence</a></p>
                 </div>
             </div>
 
@@ -1108,7 +1224,7 @@
 
     <script src="vendor/wanakana.min.js?v=5.3.1"></script>
     <script src="kb1_core.js?v=1.16"></script>
-    <script src="kb1.js?v=1.12"></script>
+    <script src="kb1.js?v=1.13"></script>
     <script src="srs_core.js?v=2.7"></script>
     <script src="srs_content_kb.js?v=1.1"></script>
     <script src="srs_content_jlpt.js?v=1.1"></script>
@@ -1118,6 +1234,6 @@
     <script src="cloud_firebase.js?v=1.0"></script>
     <script src="endless.js?v=2.9"></script>
     <script src="study_flow.js?v=1.0"></script>
-    <script src="app.js?v=1.21"></script>
+    <script src="app.js?v=1.22"></script>
 </body>
 </html>

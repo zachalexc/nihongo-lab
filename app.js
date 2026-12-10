@@ -119,6 +119,7 @@ const UI = {
     tabSentences: document.getElementById('tab-sentences'),
     tabDev: document.getElementById('tab-dev'),
     tabKb1: document.getElementById('tab-kb1'),
+    tabCourse: document.getElementById('tab-course'),
     tabJlpt: document.getElementById('tab-jlpt'),
     choiceBtnsContainer: document.getElementById('choice-buttons-container'),
     kb1NoneBtn: document.getElementById('kb1-none-btn'),
@@ -180,8 +181,8 @@ function shuffleArray(array) {
     return shuffled;
 }
 
-// Course tabs: the class section ('kb1', window.KB1) and, from round 9, the public Kanji Course
-// ('course', window.Course). Both run kb1_core.js on a bundle of the same shape.
+// Course tabs: the class section ('kb1', window.KB1) and the public Kanji Course ('course', window.Course,
+// round 9). Both run kb1_core.js on a bundle of the same shape.
 function isCourseCat(c = AppState.currentCategory) { return c === 'kb1' || c === 'course'; }
 function activeCourse(c = AppState.currentCategory) {
     return c === 'kb1' ? (window.KB1 || null) : c === 'course' ? (window.Course || null) : null;
@@ -276,7 +277,7 @@ function switchTab(category) {
     });
 
     // Toggle visibility of content wrappers
-    [UI.tabVerbs, UI.tabAdjectives, UI.tabNouns, UI.tabSentences, UI.tabJlpt, UI.tabDev, UI.tabKb1].forEach(panel => {
+    [UI.tabVerbs, UI.tabAdjectives, UI.tabNouns, UI.tabSentences, UI.tabJlpt, UI.tabDev, UI.tabKb1, UI.tabCourse].forEach(panel => {
         if (panel) panel.classList.toggle('hidden', panel.id !== targetId);
     });
 
@@ -292,6 +293,8 @@ function switchTab(category) {
         if (category === 'jlpt') window.Endless.jlptShown();
         else if (category === 'kb1') window.Endless.attachShared('kb1');     // class only (Endless is paused for the course)
     }
+    // Kanji Course: meta + index load the first time its tab is shown (the level files only on Start)
+    if (category === 'course' && window.Course && window.Course.open) window.Course.open();
 
     // Refresh the UI state for the selected category
     renderSubsetCheckboxes();
@@ -736,7 +739,14 @@ function initializeSession() {
             if (es) window.Endless.start(es);
             return;
         }
-        const src = activeCourse() ? activeCourse().source() : null;
+        // Kanji Course: fetch the level files of the ticked Units first, then start
+        const C = activeCourse();
+        if (C && C.prepare && !C.ready() && C.options().steps.length) {
+            UI.startBtn.disabled = true;
+            C.prepare().then(ok => { UI.startBtn.disabled = false; if (ok && C.ready()) initializeSession(); });
+            return;
+        }
+        const src = C ? C.source() : null;
         if (!src) return;
         const mode = AppState.currentStudyMode;
         if (mode === 'translation') rawQuestions = buildNounQuestions(src.words);
@@ -1448,7 +1458,8 @@ document.addEventListener('mousedown', (e) => {
 });
 
 function retypeAfterMiss(question) {
-    const box = document.getElementById('kb1-retype');
+    const C = activeCourse();
+    const box = document.getElementById(`${C ? C.prefix : 'kb1'}-retype`);
     return (!box || box.checked) && question.qtype !== 'kanji-onkun';
 }
 
@@ -2455,6 +2466,17 @@ function saveSettings() {
 
     const activeKb1Mode = UI.settingsSection.querySelector('input[name="kb1-mode"]:checked');
     if (activeKb1Mode) settingsState['kb1-mode'] = activeKb1Mode.value;
+    const activeCourseMode = UI.settingsSection.querySelector('input[name="course-mode"]:checked');
+    if (activeCourseMode) settingsState['course-mode'] = activeCourseMode.value;
+    // Kanji Course Units as labels ("N5:1"); kept from the saved state until the Units are drawn
+    const units = window.Course && window.Course.unitLabels ? window.Course.unitLabels() : null;
+    if (units) settingsState.courseUnits = units;
+    else {
+        try {
+            const prev = JSON.parse(localStorage.getItem('japaneseStudyApp_Settings') || '{}');
+            if (Array.isArray(prev.courseUnits)) settingsState.courseUnits = prev.courseUnits;
+        } catch (_) { /* unreadable: the default Unit */ }
+    }
     ['kb1-exam-count', 'kb1-exam-minutes'].forEach(id => {
         const el = document.getElementById(id);
         if (el) settingsState[id] = el.value;
@@ -2514,6 +2536,10 @@ function loadSettings() {
         });
         if (settingsState['kb1-mode']) {
             const radio = UI.settingsSection.querySelector(`input[name="kb1-mode"][value="${settingsState['kb1-mode']}"]`);
+            if (radio) radio.checked = true;
+        }
+        if (settingsState['course-mode']) {
+            const radio = UI.settingsSection.querySelector(`input[name="course-mode"][value="${settingsState['course-mode']}"]`);
             if (radio) radio.checked = true;
         }
         if (settingsState['subset-mode']) {
@@ -2843,8 +2869,8 @@ UI.settingsSection.addEventListener('change', (e) => {
             updateModeUI();
         }
 
-        // Handle 漢字基礎１ Study Mode Radios
-        if (e.target.name === 'kb1-mode') {
+        // Handle 漢字基礎１ and Kanji Course Study Mode Radios
+        if (e.target.name === 'kb1-mode' || e.target.name === 'course-mode') {
             AppState.currentStudyMode = e.target.value;
             updateModeUI();
         }
@@ -3058,6 +3084,12 @@ async function initApp() {
         if (window.KB1) window.KB1.init({
             decryptEncFile, flashElementColor, updateLiveEstimator, renderMasterList, saveSettings,
             knownIds: () => Array.from(AppState.knownWords)
+        });
+        // 7b. Kanji Course tab (public; its data loads when the tab is shown)
+        if (window.Course) window.Course.init({
+            flashElementColor, updateLiveEstimator, renderMasterList, saveSettings,
+            knownIds: () => Array.from(AppState.knownWords),
+            savedSetting: key => { try { return JSON.parse(localStorage.getItem('japaneseStudyApp_Settings') || '{}')[key]; } catch (_) { return undefined; } }
         });
         // 8. Endless mode (class tab and JLPT tab): its own progress store, opened in the background
         if (window.Endless) window.Endless.init({ settingsSection: UI.settingsSection, updateLiveEstimator, flashElementColor });
