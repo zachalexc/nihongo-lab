@@ -3,10 +3,19 @@
 // with an optional `kb1` field on each entry. app.js builds sessions from it with the same
 // builders the other tabs use; kb1_core.js adds the class-only question types.
 // The data is decrypted in memory only and is gone on page reload (as on the Dev tab).
-window.KB1 = (function () {
+//
+// CourseTab(cfg) builds such a tab for any course bundle in this shape: the class (window.KB1, below)
+// or the public Kanji Course (COURSE_CONFIG; wired to its own tab in a later round).
+//   cfg.prefix    DOM id / data-attribute / radio-name prefix ('kb1' -> #kb1-..., data-kb1-step, kb1-mode)
+//   cfg.load      async (ctx, password) -> bundle
+//   cfg.wording   user-facing strings for kb1_core.js (undefined = the class wording)
+//   cfg.floorStep course kanji always counted as known (undefined = class default 6; public course 0)
+//   cfg.text      tab strings (unit names, alerts); cfg.renderInfo(data, $) writes the data line
+function CourseTab(cfg) {
     'use strict';
 
-    const ENC_FILE = 'kb1.enc';
+    const P = cfg.prefix;
+    const T = cfg.text;
     let ctx = null;      // from app.js: decryptEncFile, flashElementColor, updateLiveEstimator, renderMasterList, isKnown, knownIds
     let data = null;     // { meta, vocabulary: [...data.json entries], sentences: [...sentence_data.json entries] }
     let byId = new Map();
@@ -14,14 +23,16 @@ window.KB1 = (function () {
     let allKanji = null, extraMap = null;   // caches: every kanji entry by char; kanjiExtra by char
 
     const $ = id => document.getElementById(id);
+    const ticked = kind => Array.from(document.querySelectorAll(`[data-${P}-${kind}]`))
+        .filter(cb => cb.checked).map(cb => cb.getAttribute(`data-${P}-${kind}`));
 
     function init(context) {
         ctx = context;
-        const btn = $('kb1-unlock-btn'), input = $('kb1-password-input');
+        const btn = $(`${P}-unlock-btn`), input = $(`${P}-password-input`);
         if (!btn || !input) return;
         btn.addEventListener('click', () => unlock(input.value));
-        document.addEventListener('change', e => { if (e.target.name === 'kb1-mode') showModeOptions(); });
-        ['kb1-exam-count', 'kb1-exam-minutes'].forEach(id => {
+        document.addEventListener('change', e => { if (e.target.name === `${P}-mode`) showModeOptions(); });
+        [`${P}-exam-count`, `${P}-exam-minutes`].forEach(id => {
             const el = $(id);
             if (el) el.addEventListener('input', () => { ctx.saveSettings(); ctx.updateLiveEstimator(); });
         });
@@ -32,7 +43,7 @@ window.KB1 = (function () {
     }
 
     async function unlock(password) {
-        const input = $('kb1-password-input'), err = $('kb1-error-msg'), btn = $('kb1-unlock-btn');
+        const input = $(`${P}-password-input`), err = $(`${P}-error-msg`), btn = $(`${P}-unlock-btn`);
         if (!password) {
             ctx.flashElementColor(input, 'var(--error-color)');
             err.textContent = 'Please enter a password';
@@ -41,7 +52,7 @@ window.KB1 = (function () {
         err.textContent = '';
         btn.disabled = true; btn.textContent = 'Unlocking...';
         try {
-            const bundle = await ctx.decryptEncFile(ENC_FILE, password);
+            const bundle = await cfg.load(ctx, password);
             if (!bundle || !bundle.meta || !Array.isArray(bundle.vocabulary) || !Array.isArray(bundle.sentences)) {
                 throw new Error('Unexpected data');
             }
@@ -50,12 +61,12 @@ window.KB1 = (function () {
             kanjiMap = null; allKanji = null; extraMap = null;
             renderInfo();
             renderLearnedList();
-            $('kb1-lock-view').classList.add('hidden');
-            $('kb1-settings-view').classList.remove('hidden');
+            $(`${P}-lock-view`).classList.add('hidden');
+            $(`${P}-settings-view`).classList.remove('hidden');
             input.value = '';
             ctx.updateLiveEstimator();
         } catch (e) {
-            console.warn('KB1 unlock failed:', e);
+            console.warn(`${P} unlock failed:`, e);
             ctx.flashElementColor(input, 'var(--error-color)');
             input.focus();
             err.textContent = 'Incorrect password';
@@ -66,61 +77,50 @@ window.KB1 = (function () {
 
     // Extra options for the chosen mode (the kanji question types)
     function showModeOptions() {
-        const box = $('kb1-kanji-options');
+        const box = $(`${P}-kanji-options`);
         if (box) box.classList.toggle('hidden', mode() !== 'kb1-kanji');
-        const exam = $('kb1-exam-options');
+        const exam = $(`${P}-exam-options`);
         if (exam) exam.classList.toggle('hidden', mode() !== 'kb1-exam');
-        const endless = $('kb1-endless-options');
+        const endless = $(`${P}-endless-options`);
         if (endless) endless.classList.toggle('hidden', mode() !== 'kb1-endless');
     }
 
     function renderInfo() {
-        const c = data.meta.counts, el = $('kb1-data-info');
-        // Steps with low-confidence (inferred, unconfirmed) handout answers, e.g. Step 6 before its class
-        const provisional = [...new Set(data.vocabulary
-            .filter(w => w.type === 'kanji' && w.kb1.confidence === 'low')
-            .map(w => w.kb1.steps[0]))].sort();
-        const gen = data.meta.generated_steps || [];
-        const genWords = c.kb2_generated_words ?? c.kb2_words;      // handout Steps (Step 7) are not generated
-        if (el) el.textContent =
-            `${c.class_words} handout words · ${c.kanji} kanji · ${c.sentences} sentences · data ${data.meta.export_generated}` +
-            (provisional.length ? ` · Step ${provisional.join(', ')} answers provisional` : '') +
-            (gen.length ? ` · ${gen.length > 1 ? `Steps ${gen[0]}–${gen[gen.length - 1]}` : `Step ${gen[0]}`}: ${genWords} words generated from dictionaries, not from handouts` : '');
+        if (cfg.renderInfo) cfg.renderInfo(data, $);
     }
 
     // The app's own "learned" list (check to exclude), for the class words.
     function renderLearnedList() {
-        const container = $('master-list-kb1');
+        const container = $(`master-list-${P}`);
         if (!container) return;
         const words = data.vocabulary.filter(w => w.type !== 'kanji')
             .sort((a, b) => (a.kb1.steps[0] - b.kb1.steps[0]) || (b.kb1.in_class - a.kb1.in_class));
-        ctx.renderMasterList(container, words, 'class words',
+        ctx.renderMasterList(container, words, T.wordsNoun,
             w => `${w.base.kanji}（${w.base.kana}） ${w.meaning}${w.kb1.generated ? ' · generated' : w.kb1.in_class ? '' : ' · extra'}`);
     }
 
     function options() {
-        const steps = Array.from(document.querySelectorAll('[data-kb1-step]'))
-            .filter(cb => cb.checked).map(cb => parseInt(cb.dataset.kb1Step, 10));
-        const kanjiTypes = Array.from(document.querySelectorAll('[data-kb1-kanji-type]'))
-            .filter(cb => cb.checked).map(cb => cb.dataset.kb1KanjiType);
-        const examTypes = Array.from(document.querySelectorAll('[data-kb1-exam-type]'))
-            .filter(cb => cb.checked).map(cb => cb.dataset.kb1ExamType);
+        const steps = ticked('step').map(v => parseInt(v, 10));
+        const kanjiTypes = ticked('kanji-type');
+        const examTypes = ticked('exam-type');
         const num = (id, dflt) => { const v = parseInt($(id)?.value, 10); return Number.isFinite(v) && v > 0 ? v : dflt; };
         return {
             steps,
-            includeExtra: !!($('kb1-include-extra') && $('kb1-include-extra').checked),
-            requireOkurigana: !!($('kb1-okurigana') && $('kb1-okurigana').checked),
-            furigana: !$('kb1-furigana') || $('kb1-furigana').checked,     // over kanji that aren't class kanji
+            includeExtra: !!($(`${P}-include-extra`) && $(`${P}-include-extra`).checked),
+            requireOkurigana: !!($(`${P}-okurigana`) && $(`${P}-okurigana`).checked),
+            furigana: !$(`${P}-furigana`) || $(`${P}-furigana`).checked,     // over kanji that aren't class kanji
             exclude: new Set(ctx.knownIds()),
             kanjiTypes,
             examTypes,
-            examCount: Math.min(200, num('kb1-exam-count', 50)),
-            examMinutes: $('kb1-exam-timer')?.checked ? Math.min(180, num('kb1-exam-minutes', 50)) : 0,
+            examCount: Math.min(200, num(`${P}-exam-count`, 50)),
+            examMinutes: $(`${P}-exam-timer`)?.checked ? Math.min(180, num(`${P}-exam-minutes`, 50)) : 0,
+            ...(cfg.floorStep !== undefined ? { floorStep: cfg.floorStep } : {}),
+            ...(cfg.wording ? { wording: cfg.wording } : {}),
         };
     }
 
     function mode() {
-        return document.querySelector('input[name="kb1-mode"]:checked')?.value || 'kb1-reading-typed';
+        return document.querySelector(`input[name="${P}-mode"]:checked`)?.value || 'kb1-reading-typed';
     }
 
     function isUnlocked() { return !!data; }
@@ -136,7 +136,7 @@ window.KB1 = (function () {
     // hover word keeps the prompt's furigana.
     function furiKanjiByChar() {
         if (!kanjiMap && data) kanjiMap = data.vocabulary.filter(w => w.type === 'kanji');
-        return kanjiMap ? KB1Core.classKanji(kanjiMap, options().steps) : new Map();
+        return kanjiMap ? KB1Core.classKanji(kanjiMap, options().steps, cfg.floorStep) : new Map();
     }
     // Kanji in class words that have no kanji entry: { meaning, on, kun } from KANJIDIC2 (bundle kanjiExtra).
     function kanjiExtra() {
@@ -155,15 +155,15 @@ window.KB1 = (function () {
 
     // The entries a session draws from, or null (after telling the user why).
     function source() {
-        if (!data) { alert('Please unlock the 漢字基礎１ tab first.'); return null; }
+        if (!data) { alert(T.locked); return null; }
         const opts = options();
-        if (!opts.steps.length) { alert('Please choose at least one Step.'); return null; }
+        if (!opts.steps.length) { alert(T.chooseUnit); return null; }
         if (mode() === 'kb1-kanji' && !opts.kanjiTypes.length) { alert('Please choose at least one question type.'); return null; }
         if (mode() === 'kb1-exam' && !opts.examTypes.length) { alert('Please choose at least one question type.'); return null; }
         // Basic 2 Steps have no sentences yet, generated or from a handout (Step 7's stay in the private folder)
         const gen = new Set([...(data.meta.generated_steps || []), ...(data.meta.handout_steps || [])]);
         if (KB1Core.SENTENCE_MODES.includes(mode()) && opts.steps.every(st => gen.has(st)) && !KB1Core.selectSentences(data, opts).length) {
-            alert('No sentences for Steps 7–12 yet.'); return null;
+            alert(T.noSentences); return null;
         }
         return { words: KB1Core.selectWords(data, opts), sentences: KB1Core.selectSentences(data, opts),
                  kanji: KB1Core.selectKanji(data, opts), special: KB1Core.specialWords(data, opts),
@@ -174,21 +174,55 @@ window.KB1 = (function () {
     // when "Only the Steps ticked above" is on. It ignores the known-word list (endless learns that
     // itself) and never reads knownIds(). quiet: no alerts (estimator).
     function endlessSource(quiet) {
-        if (!data) { if (!quiet) alert('Please unlock the 漢字基礎１ tab first.'); return null; }
-        const ticked = Array.from(document.querySelectorAll('[data-kb1-step]'))
-            .filter(cb => cb.checked).map(cb => parseInt(cb.dataset.kb1Step, 10));
-        const filter = !!($('kb1-endless-filter') && $('kb1-endless-filter').checked);
+        if (!data) { if (!quiet) alert(T.locked); return null; }
+        const tickedSteps = ticked('step').map(v => parseInt(v, 10));
+        const filter = !!($(`${P}-endless-filter`) && $(`${P}-endless-filter`).checked);
         const allSteps = [...new Set(data.vocabulary.flatMap(w => w.kb1.steps))].sort((a, b) => a - b);
-        const steps = filter ? ticked : allSteps;
-        if (!steps.length) { if (!quiet) alert('Please choose at least one Step.'); return null; }
+        const steps = filter ? tickedSteps : allSteps;
+        if (!steps.length) { if (!quiet) alert(T.chooseUnit); return null; }
         const opts = {
             steps,
-            includeExtra: !!($('kb1-include-extra') && $('kb1-include-extra').checked),
+            includeExtra: !!($(`${P}-include-extra`) && $(`${P}-include-extra`).checked),
             exclude: new Set(),
         };
         return { words: KB1Core.selectWords(data, opts), kanjiAll: data.vocabulary.filter(w => w.type === 'kanji'),
-                 steps, furigana: !$('kb1-furigana') || $('kb1-furigana').checked };
+                 steps, furigana: !$(`${P}-furigana`) || $(`${P}-furigana`).checked };
     }
 
-    return { init, isUnlocked, findWord, kanjiByChar, furiKanjiByChar, kanjiExtra, estimateHtml, source, endlessSource, mode, options };
-})();
+    const wording = () => cfg.wording;
+    return { init, isUnlocked, findWord, kanjiByChar, furiKanjiByChar, kanjiExtra, estimateHtml, source, endlessSource, mode, options,
+             wording, prefix: P };
+}
+
+// ---- the class tab (Kanji Basic 1+2): encrypted bundle, class wording ----
+function kb1RenderInfo(data, $) {
+    const c = data.meta.counts, el = $('kb1-data-info');
+    // Steps with low-confidence (inferred, unconfirmed) handout answers, e.g. Step 6 before its class
+    const provisional = [...new Set(data.vocabulary
+        .filter(w => w.type === 'kanji' && w.kb1.confidence === 'low')
+        .map(w => w.kb1.steps[0]))].sort();
+    const gen = data.meta.generated_steps || [];
+    const genWords = c.kb2_generated_words ?? c.kb2_words;      // handout Steps (Step 7) are not generated
+    if (el) el.textContent =
+        `${c.class_words} handout words · ${c.kanji} kanji · ${c.sentences} sentences · data ${data.meta.export_generated}` +
+        (provisional.length ? ` · Step ${provisional.join(', ')} answers provisional` : '') +
+        (gen.length ? ` · ${gen.length > 1 ? `Steps ${gen[0]}–${gen[gen.length - 1]}` : `Step ${gen[0]}`}: ${genWords} words generated from dictionaries, not from handouts` : '');
+}
+
+window.KB1 = CourseTab({
+    prefix: 'kb1',
+    load: (ctx, password) => ctx.decryptEncFile('kb1.enc', password),
+    renderInfo: kb1RenderInfo,
+    text: { wordsNoun: 'class words', locked: 'Please unlock the 漢字基礎１ tab first.',
+            chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 7–12 yet.' },
+});
+
+// ---- the public Kanji Course (round 8: defined only; its tab and loader come in round 9) ----
+window.COURSE_CONFIG = {
+    prefix: 'course',
+    floorStep: 0,
+    wording: { notOnList: 'dictionary', noWord: 'no course word uses this reading', notIn: 'Not in the course yet' },
+    load: async () => { throw new Error('The Kanji Course loader comes in round 9'); },
+    text: { wordsNoun: 'course words', locked: 'The Kanji Course is still loading.',
+            chooseUnit: 'Please choose at least one Unit.', noSentences: 'The Kanji Course has no sentences.' },
+};

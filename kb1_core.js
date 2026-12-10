@@ -9,6 +9,11 @@
 // listening) are built by app.js's shared builders from selectWords()/selectSentences().
 // This file only builds what the app didn't have: reading from kanji (typed), multiple choice,
 // and the kanji reading (音/訓) questions — plus one grade() used for every class question.
+//
+// The same engine also runs the public Kanji Course (a public bundle in the same shape). Course options,
+// all defaulting to the class behaviour: an entry without kb1.in_class counts as in the course (inCourse),
+// opts.floorStep (class 6: Basic 1 is always known), and a wording object for the few user-facing
+// class strings (DEFAULT_WORDING).
 // Pure functions (no DOM), so they also run in Node tests.
 (function (root, factory) {
     const api = factory();
@@ -39,12 +44,21 @@
     // ---- selection ------------------------------------------------------------------
     // opts: { steps: [1..6], includeExtra: bool, exclude: Set of learned word ids (optional) }
 
+    // In the course: class bundles carry kb1.in_class; public bundles leave it out (= in the course).
+    const inCourse = w => w.kb1.in_class !== false;
+    const DEFAULT_WORDING = {
+        notOnList: 'not on handouts',                     // reading example from outside the course lists
+        noWord: 'no class word uses this reading',
+        notIn: 'Not a class kanji',                       // hover card of a kanji outside the course
+    };
+    const wordingOf = w => Object.assign({}, DEFAULT_WORDING, w || {});
+
     function selectWords(data, opts) {
         const steps = new Set(opts.steps);
         const exclude = opts.exclude || new Set();
         return data.vocabulary.filter(w =>
             w.type !== 'kanji' &&
-            (w.kb1.in_class || (opts.includeExtra && w.kb1.extra)) &&
+            (inCourse(w) || (opts.includeExtra && w.kb1.extra)) &&
             w.kb1.steps.some(s => steps.has(s)) &&
             !exclude.has(w.id));
     }
@@ -67,8 +81,9 @@
     // (Steps 1–6) plus the Basic 2 kanji up to the highest selected Step. A Basic 2 kanji above it
     // counts as an outside kanji (it gets furigana and is never asked).
     const BASIC1_LAST_STEP = 6;
-    function classKanji(kanjiAll, steps) {
-        const limit = Math.max(BASIC1_LAST_STEP, ...(steps || []));
+    // floorStep: the course kanji always counted as known (class: Basic 1 = 6; public course: 0).
+    function classKanji(kanjiAll, steps, floorStep = BASIC1_LAST_STEP) {
+        const limit = Math.max(floorStep, ...(steps || []));
         return new Map((kanjiAll || []).filter(k => k.kb1.steps[0] <= limit).map(k => [k.base.kanji, k]));
     }
 
@@ -341,7 +356,8 @@
 
     // Kanji readings mode: every taught reading on its own line with class words that use it
     // (kanji highlighted, reading, meaning). Falls back to the short summary for older bundles.
-    function kanjiReadingsHtml(k) {
+    function kanjiReadingsHtml(k, wording) {
+        const wd = wordingOf(wording);
         const rx = k.kb1.reading_examples;
         if (!rx) return kanjiInfoHtml(k);
         const ch = k.base.kanji;
@@ -349,11 +365,11 @@
         const word = ([text, reading, , meaning, fromHandout, change]) =>
             `<span class="kb1-rw">${hl(text)}<span class="kb1-ex-r">（${escapeHtml(reading)}${meaning ? `, <span lang="en">${escapeHtml(meaning)}</span>` : ''}）</span>` +
             (change ? `<span class="kb1-rnote">${escapeHtml(change)}</span>` : '') +
-            (fromHandout === false ? '<span class="kb1-own-tag" lang="en">not on handouts</span>' : '') +
+            (fromHandout === false ? `<span class="kb1-own-tag" lang="en">${escapeHtml(wd.notOnList)}</span>` : '') +
             (fromHandout === 'dict' ? '<span class="kb1-own-tag" lang="en">dictionary</span>' : '') + '</span>';
         const row = (label, words) => `<div class="kb1-rrow"><span class="kb1-rlabel">${escapeHtml(label)}</span>` +
             `<span class="kb1-rwords">${words.length ? words.map(word).join('<span class="kb1-rsep"> · </span>')
-                : '<span class="kb1-rnone" lang="en">no class word uses this reading</span>'}</span></div>`;
+                : `<span class="kb1-rnone" lang="en">${escapeHtml(wd.noWord)}</span>`}</span></div>`;
         const group = (kind, head) => {
             const t = taught(k, kind);
             const rows = t.length ? t.map((e, i) => row(e.label, kind === 'kun' ? kunRowWords(k, t, e, rx.kun || []) : (rx.on || [])[i] || [])).join('')
@@ -449,7 +465,7 @@
     // Kanji outside the class get their dictionary meaning and readings from opts.extra (bundle
     // kanjiExtra, KANJIDIC2), marked "not taught"; without opts.extra (Endless) only the in-word line.
     // 々 shows the kanji it repeats; ※ parts say the reading belongs to the whole word.
-    function kanjiTipHtml(c, k, here, repeats, x) {
+    function kanjiTipHtml(c, k, here, repeats, x, wording) {
         const row = (kind, head, hint) => {
             const labels = taught(k, kind).map(e => e.label).join('・') || 'なし';
             return `<span class="kt-row"><span class="kt-l">${head} <span class="kt-hint">(${hint})</span></span> ` +
@@ -463,8 +479,8 @@
         const dict = x ? [['音', x.on], ['訓', x.kun]].filter(([, r]) => r && r.length)
             .map(([h, r]) => `${h} <span lang="ja">${escapeHtml(r.join('・'))}</span>`).join(' · ') : '';
         const body = k ? row('kun', "訓 kun'yomi", 'Japanese reading') + row('on', "音 on'yomi", 'Chinese reading') + sp
-            : x ? `<span class="kt-row kt-none">Not a class kanji</span>` + (dict ? `<span class="kt-row kt-none">dictionary, not taught: ${dict}</span>` : '')
-            : `<span class="kt-row kt-none">Not a class kanji — no class readings</span>`;
+            : x ? `<span class="kt-row kt-none">${escapeHtml(wordingOf(wording).notIn)}</span>` + (dict ? `<span class="kt-row kt-none">dictionary, not taught: ${dict}</span>` : '')
+            : `<span class="kt-row kt-none">${wording ? escapeHtml(wordingOf(wording).notIn) : 'Not a class kanji — no class readings'}</span>`;   // the Endless call has no wording
         return `<span class="kb1-ktip" lang="en">${head}${body}<span class="kt-here">${here}</span></span>`;
     }
 
@@ -490,7 +506,7 @@
                 else
                     here = `In this word: ${ja(c)} = ${ja(reading)} (${KIND_NAME[type] || type})`;
                 const rt = furigana && chars.length === 1 ? furiganaFor(c, reading, type, prev, furiKanji) : '';   // same furigana as the prompt
-                out += `<span class="kb1-kh">${rubyChar(c, rt)}${kanjiTipHtml(c, k, here, repeats, x)}</span>`;
+                out += `<span class="kb1-kh">${rubyChar(c, rt)}${kanjiTipHtml(c, k, here, repeats, x, opts.wording)}</span>`;
                 if (c !== '々') prev = c;
             }
         }
@@ -505,7 +521,7 @@
     }
 
     function specialQuestion(w, mc, rng, classKanji) {
-        const extraTag = w.kb1.in_class ? '' : ' <span class="kb1-extra-tag">extra</span>';
+        const extraTag = inCourse(w) ? '' : ' <span class="kb1-extra-tag">extra</span>';
         if (!mc) {
             const q = readingTyped(w, classKanji);
             q.qtype = 'special-typed';
@@ -540,13 +556,13 @@
     function buildExam(src, opts, rng = Math.random) {
         const count = Math.max(1, opts.examCount || 50);
         const types = (opts.examTypes && opts.examTypes.length) ? opts.examTypes : Object.keys(EXAM_TYPES);
-        const kanjiByChar = classKanji(src.kanjiAll, opts.steps);
+        const kanjiByChar = classKanji(src.kanjiAll, opts.steps, opts.floorStep);
         const furiKanji = opts.furigana === false ? null : kanjiByChar;
         const selected = new Set(opts.steps);
         const generated = generatedSteps(src.kanjiAll);
         const stepOf = x => firstSelectedStep(x, selected);
         const share = {};
-        for (const w of src.words) if (w.kb1.in_class) share[stepOf(w)] = (share[stepOf(w)] || 0) + 1;
+        for (const w of src.words) if (inCourse(w)) share[stepOf(w)] = (share[stepOf(w)] || 0) + 1;
         const steps = opts.steps.filter(st => share[st]);
         const total = steps.reduce((a, st) => a + share[st], 0);
         // largest-remainder allocation of `count` over the Steps
@@ -565,7 +581,7 @@
                 'k-mc': shuffle((src.kanji || []).filter(k => stepOf(k) === st).flatMap(k => [[k, 'kun'], [k, 'on']]), rng),
                 'k-onkun': shuffle((src.kanji || []).filter(k => stepOf(k) === st), rng),
                 'which': shuffle(whichItems(src.words.filter(w => stepOf(w) === st), kanjiByChar), rng),
-                'special': shuffle((src.special || []).filter(w => stepOf(w) === st && (w.kb1.in_class || opts.includeExtra)), rng),
+                'special': shuffle((src.special || []).filter(w => stepOf(w) === st && (inCourse(w) || opts.includeExtra)), rng),
             };
             const usedWords = new Set();
             for (let n = 0; n < alloc[si]; n++) {
@@ -639,14 +655,14 @@
 
     // ---- grading: one function for every class question -----------------------------
     // Returns { correct, html } — html is the feedback shown until the user presses Next.
-    function grade(q, input, lookupKanji) {
+    function grade(q, input, lookupKanji, wording) {
         const given = input == null ? null : String(input).trim();
         const ok = (c, html) => ({ correct: c, html });
         const mark = c => c ? '<span class="kb1-ok">✓</span>' : '<span class="kb1-ng">✗</span>';
 
         if (q.qtype && q.qtype.startsWith('kanji-')) {
             const k = lookupKanji ? lookupKanji(q.kanjiId) : null;
-            const info = (k ? kanjiReadingsHtml(k) : '');
+            const info = (k ? kanjiReadingsHtml(k, wording) : '');
             if (q.choices) {
                 const c = given === q.correctAnswer;
                 const line = q.qtype === 'kanji-onkun'
@@ -701,7 +717,7 @@
         return ok(c, html);
     }
 
-    const KB1ClassKanji = (src, opts) => classKanji(src.kanjiAll, opts.steps);
+    const KB1ClassKanji = (src, opts) => classKanji(src.kanjiAll, opts.steps, opts.floorStep);
 
     // Questions for the class-only modes, from the same entries.
     // src: { words, kanji } from selectWords()/selectKanji(); opts.kanjiTypes for the kanji mode.
@@ -728,7 +744,7 @@
         if (SENTENCE_MODES.includes(mode)) return selectSentences(data, opts).length;
         if (mode === 'kb1-kanji') return selectKanji(data, opts).length * (opts.kanjiTypes || KANJI_TYPES).length;
         if (mode === 'kb1-which-typed' || mode === 'kb1-which-mc') {
-            const byChar = classKanji(data.vocabulary.filter(k => k.type === 'kanji'), opts.steps);
+            const byChar = classKanji(data.vocabulary.filter(k => k.type === 'kanji'), opts.steps, opts.floorStep);
             return whichItems(selectWords(data, opts), byChar).length;
         }
         if (mode === 'kb1-special-typed' || mode === 'kb1-special-mc') return specialWords(data, opts).length;
@@ -742,5 +758,6 @@
              selectWords, selectSentences, selectKanji, readingTyped, readingChoice, meaningChoice,
              kanjiTyped, kanjiChoice, kanjiOnOrKun, kanjiQuestions, kanjiInfoHtml, kanjiReadingsHtml, taught,
              whichItems, whichQuestion, wordHoverHtml, wordRubyHtml, specialWords, specialQuestion, EXAM_TYPES, buildExam, examResultsHtml,
-             grade, buildQueue, estimate, checkTyped, classKanji, firstSelectedStep, generatedSteps, BASIC1_LAST_STEP };
+             grade, buildQueue, estimate, checkTyped, classKanji, firstSelectedStep, generatedSteps, BASIC1_LAST_STEP,
+             inCourse, DEFAULT_WORDING, kanjiTipHtml };
 });
