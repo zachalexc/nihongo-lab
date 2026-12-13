@@ -1200,6 +1200,7 @@ async function evaluateAnswer(submittedAnswer) {
             const goNext = () => waitAfter ? waitForNext(() => loadNextQuestion()) : setTimeout(() => loadNextQuestion(), ms(300));
 
             if (isCorrect) {
+                AppState.readingRevealed = false;   // the card moves on: the next card's Reveal works again
                 if (currentQuestion.step === 0) {
                     // First-try success -> Graduate
                     flashElementColor(UI.answerInput, 'var(--success-color)');

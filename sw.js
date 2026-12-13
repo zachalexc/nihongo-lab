@@ -2,6 +2,7 @@
 // - Precaches the app shell below on install, each URL with the exact ?v= string index.html uses.
 // - Same-origin GET requests: network first (a new deploy is picked up on the next online load),
 //   successful responses update the cache; offline, the cached copy is served.
+// - Page loads (navigations) are always revalidated (no-cache), so a new release's index.html is seen at once.
 // - Cross-origin requests and non-GET requests are passed through untouched (never cached).
 // - Nothing under match/ (Kanji Match is a separate project).
 // - The Firebase SDK (vendor/firebase/) is not precached: it is cached on first use (signed-in users only).
@@ -14,7 +15,7 @@
 // Bump CACHE_VERSION whenever a precached file's ?v= changes (test_srs.js checks the list against index.html).
 'use strict';
 
-const CACHE_VERSION = 21;
+const CACHE_VERSION = 22;
 const CACHE = 'nl-shell-' + CACHE_VERSION;
 const DATA_CACHE = 'nl-data';
 const DATA_PATH = /\/(jlpt_(words|beyond)|course\/(index|N[1-5]))\.json$/;
@@ -34,7 +35,7 @@ const PRECACHE = [
     'cloud_firebase.js?v=1.0',
     'endless.js?v=2.9',
     'study_flow.js?v=1.0',
-    'app.js?v=1.23',
+    'app.js?v=1.24',
     'manifest.webmanifest?v=1.0',
     'icons/icon-192.png',
     'icons/icon-512.png',
@@ -62,7 +63,8 @@ self.addEventListener('fetch', event => {
     if (url.origin !== self.location.origin) return;
     if (url.pathname.includes('/match/')) return;
     if (DATA_PATH.test(url.pathname)) { event.respondWith(dataResponse(req, url)); return; }
-    const net = url.pathname.endsWith('/course/meta.json') ? fetch(req, { cache: 'no-cache' }) : fetch(req);
+    const revalidate = req.mode === 'navigate' || url.pathname.endsWith('/course/meta.json');
+    const net = revalidate ? fetch(req, { cache: 'no-cache' }) : fetch(req);
     event.respondWith(net.then(res => {
         if (res && res.ok && res.type === 'basic') {
             const copy = res.clone();
