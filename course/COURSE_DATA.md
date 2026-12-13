@@ -7,9 +7,9 @@ with example words, taught readings and special readings. The course files are b
 ## Sources and licences
 | Data | Source | Licence |
 |---|---|---|
-| Kanji readings (on'yomi, kun'yomi), frequency rank, stroke count | **KANJIDIC2**, Electronic Dictionary Research and Development Group (EDRDG) | CC BY-SA 4.0 |
+| Kanji readings (on'yomi, kun'yomi), frequency rank, stroke count; meanings of kanji outside the course (N3 and harder) | **KANJIDIC2**, Electronic Dictionary Research and Development Group (EDRDG) | CC BY-SA 4.0 |
 | Words, readings, glosses, parts of speech | **JMdict** (EDRDG) | CC BY-SA 4.0 |
-| How a word's reading splits over its kanji | **JmdictFurigana** (Doublevil), via Nihongo Lab's `jlpt_words.json` | CC BY-SA 4.0 |
+| How a word's reading splits over its kanji | **JmdictFurigana** (Doublevil), via Nihongo Lab's `jlpt_words.json` and `jlpt_beyond.json` | CC BY-SA 4.0 |
 | JLPT levels of words and kanji | Jonathan Waller, **tanos.co.uk** | CC BY |
 | Word frequency | **wordfreq** (Robyn Speer et al.) | data CC BY-SA 4.0 |
 | Kanji card meanings | Nihongo Lab **Kanji Match** data (`match/data/`, itself from KANJIDIC2 with hand corrections) | CC BY-SA 4.0 |
@@ -29,17 +29,24 @@ these files.
   ≥ 4.0 on the wordfreq scale) is then fully readable from kanji already taught; at most 3 per Unit.
 - **Units:** each level is cut into ⌈kanji ÷ 16⌉ Units of nearly equal size, numbered from 1 in each
   level ("N4 · Unit 3"). Unit numbers stay fixed across releases.
+- **Kanji with no word:** a kanji that still has no word of its level (or easier) after all the word steps
+  below leaves its Unit, because it would teach nothing. The other Units and their numbers don't change. If a
+  word elsewhere in the course contains it, its hover card shows its dictionary meaning and readings.
 - **Words:** for each kanji, up to 5 JLPT words at its level or easier, preferring words whose other kanji
   are already taught, then the most frequent. A kanji with fewer than 3 gets common words from one level
-  harder (frequency ≥ 3.5), then up to two levels harder (frequency ≥ 4.0). Each word is practised in one
-  Unit only; kanji not yet taught show furigana.
+  harder (frequency ≥ 3.5), then up to two levels harder (frequency ≥ 4.0). From N3 on, a kanji still
+  under 3 then gets common words outside the JLPT lists (`jlpt_beyond.json`, frequency ≥ 4.0; it
+  skips words of one kanji plus kana; shown as "Beyond JLPT"), fewest untaught kanji first. Each word is practised in one Unit only; kanji not yet
+  taught show furigana.
 - **Taught readings:** the KANJIDIC readings that the chosen words actually use (with sound changes such
   as がっ for がく and connecting forms such as いり for い(る)), so every taught reading has a word. A reading
   used at least 5 times across JLPT words gets one more word, at most one level harder than the kanji.
   Other readings are not asked; "none" is the answer when no kun'yomi (or on'yomi) is taught.
 - **※ Special readings:** words read as a whole rather than kanji by kanji (今日 きょう, 大人 おとな, お父さん)
   are marked ※ and placed in the Unit of their last kanji. Their kanji are never given furigana.
-- **Meanings:** kanji meanings from the Kanji Match cards; word meanings are short JMdict glosses.
+- **Meanings:** kanji meanings from the Kanji Match cards; word meanings are short JMdict glosses. From
+  N3 on, a word whose kanji outside the course has no Kanji Match card is kept when KANJIDIC2 gives that
+  kanji an English meaning (its first two meanings are shown on the hover card).
 - **Wrong options** in multiple choice come from other readings of the same kanji, small sound changes,
   and glosses of other words at the same level.
 - **Overrides:** a short list of fixes (`course_overrides.json`: words left out, glosses), each with a
