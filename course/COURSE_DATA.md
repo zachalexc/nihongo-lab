@@ -32,11 +32,13 @@ these files.
 - **Kanji with no word:** a kanji that still has no word of its level (or easier) after all the word steps
   below leaves its Unit, because it would teach nothing. The other Units and their numbers don't change. If a
   word elsewhere in the course contains it, its hover card shows its dictionary meaning and readings.
+  In N1 this is done **before** the Units are cut (repeated until no such kanji is left), so every N1 Unit
+  is full and the Units stay nearly equal in size.
 - **Words:** for each kanji, up to 5 JLPT words at its level or easier, preferring words whose other kanji
   are already taught, then the most frequent. A kanji with fewer than 3 gets common words from one level
   harder (frequency ≥ 3.5), then up to two levels harder (frequency ≥ 4.0). From N3 on, a kanji still
-  under 3 then gets common words outside the JLPT lists (`jlpt_beyond.json`, frequency ≥ 4.0; it
-  skips words of one kanji plus kana; shown as "Beyond JLPT"), fewest untaught kanji first. Each word is practised in one Unit only; kanji not yet
+  under 3 then gets common words outside the JLPT lists (`jlpt_beyond.json`, frequency ≥ 4.0, or ≥ 3.5
+  in N1 Units; it skips words of one kanji plus kana; shown as "Beyond JLPT"), fewest untaught kanji first. Each word is practised in one Unit only; kanji not yet
   taught show furigana.
 - **Taught readings:** the KANJIDIC readings that the chosen words actually use (with sound changes such
   as がっ for がく and connecting forms such as いり for い(る)), so every taught reading has a word. A reading
@@ -52,3 +54,15 @@ these files.
 - **Overrides:** a short list of fixes (`course_overrides.json`: words left out, glosses), each with a
   one-line public reason.
 - The build is deterministic: the same inputs give byte-identical files.
+
+## Counts (this release)
+| Level | Units | Kanji in Units | Words |
+|---|---|---|---|
+| N5 | 1–5 | 80 | 232 |
+| N4 | 6–16 | 170 | 432 |
+| N3 | 17–40 | 370 | 1,106 |
+| N2 | 41–64 | 379 | 936 |
+| N1 | 65–119 | 869 | 1,937 |
+| **All** | **119** | **1,868** | **4,643** |
+
+Kanji of the JLPT lists that are not in a Unit (no word of their level or easier): 1 in N2, 116 in N1.
