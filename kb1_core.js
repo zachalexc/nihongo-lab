@@ -301,8 +301,11 @@
     }
 
     const ON_KUN_CHOICES = ["kun'yomi 訓 (Japanese)", "on'yomi 音 (Chinese)"];   // kun first: key 1 = kun
+    // A kanji with no taught reading gets no on/kun question (null; round 12).
+    const onKunOptions = k => [...taught(k, 'on').flatMap(e => e.members.map(m => ['on', m])), ...taught(k, 'kun').flatMap(e => e.members.map(m => ['kun', m]))];
     function kanjiOnOrKun(k, rng) {
-        const options = [...taught(k, 'on').flatMap(e => e.members.map(m => ['on', m])), ...taught(k, 'kun').flatMap(e => e.members.map(m => ['kun', m]))];
+        const options = onKunOptions(k);
+        if (!options.length) return null;
         const [kind, label] = options[Math.floor(rng() * options.length)];
         return Object.assign(kanjiBase(k, 'kanji-onkun'), {
             kind, asked: label,
@@ -324,7 +327,7 @@
                 if (t === 'kun-typed') out.push(kanjiTyped(k, 'kun', requireOkurigana));
                 if (t === 'on-mc') out.push(kanjiChoice(k, 'on', kanjiList, rng));
                 if (t === 'kun-mc') out.push(kanjiChoice(k, 'kun', kanjiList, rng));
-                if (t === 'onkun') out.push(kanjiOnOrKun(k, rng));
+                if (t === 'onkun') { const q = kanjiOnOrKun(k, rng); if (q) out.push(q); }
             }
         }
         return out;
@@ -680,7 +683,8 @@
                 const c = tokens.every(t => NONE_INPUTS.has(t.toLowerCase()));   // blank Enter = none
                 return okT(c, `<div class="kb1-answer">${mark(c)} No ${KIND_NAME[q.kind]} was taught for this kanji (なし)</div>${info}`);
             }
-            if (tokens.some(t => NONE_INPUTS.has(t.toLowerCase()))) {
+            // なし/ない mean "none" only when they match no expected form (内 ナイ, 無 な(い); round 12)
+            if (tokens.some(t => NONE_INPUTS.has(t.toLowerCase()) && matchReadings([t], exp).stray.length)) {
                 return okT(false, `<div class="kb1-answer">${mark(false)} ${escapeHtml(q.correctAnswerKana)}</div>${info}`);
             }
             const { used, stray } = matchReadings(tokens, exp);
@@ -742,7 +746,11 @@
     function estimate(data, opts, mode) {
         if (!opts.steps.length) return 0;
         if (SENTENCE_MODES.includes(mode)) return selectSentences(data, opts).length;
-        if (mode === 'kb1-kanji') return selectKanji(data, opts).length * (opts.kanjiTypes || KANJI_TYPES).length;
+        if (mode === 'kb1-kanji') {
+            const ks = selectKanji(data, opts), types = opts.kanjiTypes || KANJI_TYPES;
+            // no on/kun question for a kanji with no taught reading (round 12)
+            return ks.length * types.length - (types.includes('onkun') ? ks.filter(k => !onKunOptions(k).length).length : 0);
+        }
         if (mode === 'kb1-which-typed' || mode === 'kb1-which-mc') {
             const byChar = classKanji(data.vocabulary.filter(k => k.type === 'kanji'), opts.steps, opts.floorStep);
             return whichItems(selectWords(data, opts), byChar).length;

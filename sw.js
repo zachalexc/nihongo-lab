@@ -5,7 +5,7 @@
 // - Cross-origin requests and non-GET requests are passed through untouched (never cached).
 // - Nothing under match/ (Kanji Match is a separate project).
 // - The Firebase SDK (vendor/firebase/) is not precached: it is cached on first use (signed-in users only).
-// - Kanji Course data (course/): meta.json is fetched network-first (default below); course/index.json and the
+// - Kanji Course data (course/): meta.json is fetched network-first and always revalidated (no-cache); course/index.json and the
 //   level files course/N*.json are DATA_PATH files (cache first per ?v=, kept in DATA_CACHE), never precached.
 // - The JLPT word data (jlpt_words.json, jlpt_beyond.json) is not precached either (its adapter srs_content_jlpt.js is): it lives in its own cache
 //   DATA_CACHE, which shell-cache cleanup never touches. Cache first for the exact URL including ?v= (a file
@@ -14,7 +14,7 @@
 // Bump CACHE_VERSION whenever a precached file's ?v= changes (test_srs.js checks the list against index.html).
 'use strict';
 
-const CACHE_VERSION = 19;
+const CACHE_VERSION = 21;
 const CACHE = 'nl-shell-' + CACHE_VERSION;
 const DATA_CACHE = 'nl-data';
 const DATA_PATH = /\/(jlpt_(words|beyond)|course\/(index|N[1-5]))\.json$/;
@@ -23,8 +23,8 @@ const PRECACHE = [
     'index.html',
     'style.css?v=1.21',
     'vendor/wanakana.min.js?v=5.3.1',
-    'kb1_core.js?v=1.16',
-    'kb1.js?v=1.14',
+    'kb1_core.js?v=1.17',
+    'kb1.js?v=1.15',
     'srs_core.js?v=2.7',
     'srs_content_kb.js?v=1.1',
     'srs_content_jlpt.js?v=1.1',
@@ -62,7 +62,8 @@ self.addEventListener('fetch', event => {
     if (url.origin !== self.location.origin) return;
     if (url.pathname.includes('/match/')) return;
     if (DATA_PATH.test(url.pathname)) { event.respondWith(dataResponse(req, url)); return; }
-    event.respondWith(fetch(req).then(res => {
+    const net = url.pathname.endsWith('/course/meta.json') ? fetch(req, { cache: 'no-cache' }) : fetch(req);
+    event.respondWith(net.then(res => {
         if (res && res.ok && res.type === 'basic') {
             const copy = res.clone();
             caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});

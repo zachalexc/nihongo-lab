@@ -424,8 +424,9 @@ window.KB1 = CourseTab({
 // meta.json (Units, levels, wording, credits) is fetched network-first when the tab is shown, with index.json
 // (every course kanji: Unit, meaning, readings; ?v=meta.files.index); a level file (?v=its sha) only on Start.
 // sw.js keeps index + level files cache-first per ?v= (works offline after the first load).
-async function courseFetchJson(url) {
-    const r = await fetch(url);
+// meta.json has no ?v=, so it is always revalidated (cache: 'no-cache'; round 14)
+async function courseFetchJson(url, init) {
+    const r = await fetch(url, init);
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
     return r.json();
 }
@@ -444,7 +445,7 @@ window.COURSE_CONFIG = {
     defaultUnits: ['N5:1'],
     wording: { notOnList: 'dictionary', noWord: 'no course word uses this reading', notIn: 'Not in the course yet' },
     loadMeta: async () => {
-        const meta = await courseFetchJson('course/meta.json');
+        const meta = await courseFetchJson('course/meta.json', { cache: 'no-cache' });
         // ?v= is index.json's own sha (meta.files.index, round 10); older meta: the inputs hash
         const index = await courseFetchJson(`course/index.json?v=${encodeURIComponent((meta.files && meta.files.index) || meta.built || '')}`);
         return { meta, index };
