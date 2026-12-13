@@ -358,9 +358,43 @@ function CourseTab(cfg) {
         return `Estimated Flashcards: <span>~${n}</span>`;
     }
 
+    // ---- suggested study order (round 10): kun'yomi only -> on'yomi only -> both -> word modes ----
+    // From the ticked Kanji readings question types (both tabs). Returns { text, button, apply } for the
+    // next stage, or null for a custom tick set (e.g. kun typed + on choose, or Kun'yomi-or-on'yomi alone).
+    //   kun stage: only kun-typed / kun-mc   -> the same forms for on'yomi only
+    //   on stage:  only on-typed / on-mc     -> kun + on in the same forms (both)
+    //   both:      every kun form ticked has its on partner and vice versa (Kun'yomi or on'yomi? may be ticked)
+    //              -> Word -> reading (type it if the typed pair is ticked, else choose)
+    function readingsNext() {
+        const t = new Set(ticked('kanji-type'));
+        const kun = ['kun-typed', 'kun-mc'].filter(x => t.has(x)), on = ['on-typed', 'on-mc'].filter(x => t.has(x));
+        const setTypes = types => () => {
+            document.querySelectorAll(`[data-${P}-kanji-type]`).forEach(cb => { cb.checked = types.includes(cb.getAttribute(`data-${P}-kanji-type`)); });
+        };
+        if (kun.length && !on.length && !t.has('onkun')) {
+            return { stage: 'kun', text: "Kun'yomi look easy. Ready for on'yomi?", button: "Next: on'yomi only",
+                     apply: setTypes(kun.map(x => x.replace('kun', 'on'))) };
+        }
+        if (on.length && !kun.length && !t.has('onkun')) {
+            return { stage: 'on', text: 'On\'yomi look easy. Ready for both readings together?', button: 'Next: both readings',
+                     apply: setTypes([...on.map(x => x.replace('on', 'kun')), ...on]) };
+        }
+        if (kun.length && kun.length === on.length && kun.every(x => t.has(x.replace('kun', 'on')))) {
+            const m = t.has('kun-typed') ? 'kb1-reading-typed' : 'kb1-reading-mc';
+            return { stage: 'both', text: `Readings look easy. Ready for the words in these ${T.unitsNoun || 'Units'}?`,
+                     button: m === 'kb1-reading-typed' ? 'Next: word → reading (type it)' : 'Next: word → reading (choose)',
+                     apply: () => {
+                         const r = document.querySelector(`input[name="${P}-mode"][value="${m}"]`);
+                         if (r) r.checked = true;
+                         showModeOptions();
+                     } };
+        }
+        return null;
+    }
+
     const wording = () => cfg.wording;
     return { init, isUnlocked, findWord, kanjiByChar, furiKanjiByChar, kanjiExtra, estimateHtml, source, endlessSource, mode, options,
-             wording, prefix: P, ...(cfg.public ? { open, prepare, ready, unitLabels } : {}) };
+             wording, prefix: P, readingsNext, ...(cfg.public ? { open, prepare, ready, unitLabels } : {}) };
 }
 
 // ---- the class tab (Kanji Basic 1+2): encrypted bundle, class wording ----
@@ -383,12 +417,12 @@ window.KB1 = CourseTab({
     load: (ctx, password) => ctx.decryptEncFile('kb1.enc', password),
     renderInfo: kb1RenderInfo,
     text: { wordsNoun: 'class words', locked: 'Please unlock the 漢字基礎１ tab first.',
-            chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 7–12 yet.' },
+            chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 7–12 yet.', unitsNoun: 'Steps' },
 });
 
 // ---- the public Kanji Course (round 9): plain JSON under course/, no password ----
 // meta.json (Units, levels, wording, credits) is fetched network-first when the tab is shown, with index.json
-// (every course kanji: Unit, meaning, readings; ?v=meta.built); a level file (?v=its sha) only on Start.
+// (every course kanji: Unit, meaning, readings; ?v=meta.files.index); a level file (?v=its sha) only on Start.
 // sw.js keeps index + level files cache-first per ?v= (works offline after the first load).
 async function courseFetchJson(url) {
     const r = await fetch(url);
@@ -411,7 +445,8 @@ window.COURSE_CONFIG = {
     wording: { notOnList: 'dictionary', noWord: 'no course word uses this reading', notIn: 'Not in the course yet' },
     loadMeta: async () => {
         const meta = await courseFetchJson('course/meta.json');
-        const index = await courseFetchJson(`course/index.json?v=${encodeURIComponent(meta.built || '')}`);
+        // ?v= is index.json's own sha (meta.files.index, round 10); older meta: the inputs hash
+        const index = await courseFetchJson(`course/index.json?v=${encodeURIComponent((meta.files && meta.files.index) || meta.built || '')}`);
         return { meta, index };
     },
     loadLevel: (lv, L) => courseFetchJson(`course/${L.file}?v=${encodeURIComponent(L.sha || '')}`),
@@ -419,7 +454,7 @@ window.COURSE_CONFIG = {
     renderInfo: courseRenderInfo,
     learnedLabel: w => `${w.base.kanji}（${w.base.kana}） ${w.meaning} · ${w.jlptLevel}`,
     text: { wordsNoun: 'course words', locked: 'The Kanji Course is still loading.',
-            chooseUnit: 'Please choose at least one Unit.', noSentences: 'The Kanji Course has no sentences.',
+            chooseUnit: 'Please choose at least one Unit.', noSentences: 'The Kanji Course has no sentences.', unitsNoun: 'Units',
             loading: 'Loading the course…', loadingShort: 'Loading…',
             loadFailed: "Couldn't load the Kanji Course. Please check your connection and try again.",
             offline: "You're offline and the Kanji Course hasn't been downloaded yet. Connect once to load it; after that it works offline.",

@@ -957,6 +957,7 @@ function initializeSession() {
 
     AppState.initialQueue = [...AppState.studyQueue]; 
     AppState.sessionResults = [];
+    resetFirstTry();
     AppState.completedCount = 0;
     AppState.isGrading = false;
     AppState.lastSubmitTime = 0;
@@ -1387,6 +1388,7 @@ function gradeClassQuestion(question, submittedAnswer) {
         loadNextQuestion();
         return;
     }
+    recordFirstTry(question, result.correct);
     // Endless mode evidence: first answers to typed word → reading questions (not re-asks, retypes,
     // multiple choice or the exam). Fire-and-forget: the class flow never waits on it.
     if (question.qtype === 'reading-typed' && !question.step && window.Endless && window.KB1 && AppState.currentCategory === 'kb1') {
@@ -1703,6 +1705,7 @@ function handleIncorrectAnswer(questionToRequeue, visualTarget) {
             ` = <span lang="ja">${KB1Core.escapeHtml(questionToRequeue.correctAnswerKana)}</span>` +
             ` · ${KB1Core.escapeHtml(questionToRequeue.revealMeaning || '')}</div>`;
     } else if (questionToRequeue.kb1) {
+        recordFirstTry(questionToRequeue, false);           // Reveal on the first look counts as a miss
         UI.promptText.innerHTML += `<div class="kb1-answer"><span lang="ja">${KB1Core.escapeHtml(questionToRequeue.correctAnswerKana)}</span>` +
             ` · ${KB1Core.escapeHtml(questionToRequeue.revealMeaning || '')}</div>`;
         UI.answerInput.value = '';
@@ -2095,7 +2098,39 @@ function finishSession() {
     // 漢字基礎１: Reveal was hidden during the session -- show Back to Settings instead
     if (isCourseCat()) {
         UI.revealBtn.classList.remove('hidden');
+        addReadingsNextStep();
     }
+}
+
+// --- Suggested study order (round 10): kun'yomi -> on'yomi -> both -> words. Encouraged, never forced. ---
+// First-try results of the current course-tab session: each question counts once, on its first answer
+// (a Reveal on the first look counts as a miss; retypes and re-asks don't count).
+function resetFirstTry() { AppState.firstTry = { seen: new WeakSet(), n: 0, ok: 0 }; }
+function recordFirstTry(q, correct) {
+    const F = AppState.firstTry;
+    if (!F || !q || F.seen.has(q) || !isCourseCat()) return;
+    F.seen.add(q); F.n++; if (correct) F.ok++;
+}
+const EASY_RATE = 0.9, EASY_MIN = 10;     // "easy": >= 90 % right on the first try, >= 10 cards
+// End of a Kanji readings session that was easy: one line + a button for the next stage (same Units/Steps).
+function addReadingsNextStep() {
+    const C = activeCourse(), F = AppState.firstTry;
+    if (!C || !C.readingsNext || AppState.currentStudyMode !== 'kb1-kanji' || !F || F.n < EASY_MIN || F.ok / F.n < EASY_RATE) return;
+    const s = C.readingsNext();
+    if (!s) return;
+    const pct = Math.round(100 * F.ok / F.n);
+    UI.promptText.insertAdjacentHTML('beforeend', `<div class="kb1-next-step" data-stage="${s.stage}">` +
+        `<div class="kb1-next-text">${KB1Core.escapeHtml(s.text)} <span class="kb1-next-pct">(${pct} % right first time)</span></div>` +
+        `<button type="button" class="btn btn-primary kb1-next-step-btn">${KB1Core.escapeHtml(s.button)}</button></div>`);
+    UI.promptText.querySelector('.kb1-next-step-btn').addEventListener('click', () => {
+        s.apply();
+        AppState.currentStudyMode = C.mode();
+        resetToSettings();
+        saveSettings();
+        updateModeUI();
+        updateLiveEstimator();
+        initializeSession();
+    });
 }
 
 function retakeSession() {
@@ -2104,6 +2139,7 @@ function retakeSession() {
     if (UI.kb1PractiseBtn) UI.kb1PractiseBtn.classList.add('hidden');
     AppState.studyQueue = [...AppState.initialQueue];
     AppState.studyQueue.forEach(q => { if (q.kb1 || !isCourseCat()) q.step = 0; });
+    resetFirstTry();
     AppState.completedCount = 0;
     AppState.readingRevealed = false;
     AppState.isKanjiDrawingMode = false;

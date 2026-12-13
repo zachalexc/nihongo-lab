@@ -7,7 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Nihongo Lab</title>
-    <link rel="stylesheet" href="style.css?v=1.20">
+    <link rel="stylesheet" href="style.css?v=1.21">
     <link rel="manifest" href="manifest.webmanifest?v=1.0">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="theme-color" content="#121212">
@@ -584,9 +584,15 @@
                     </div>
                     <div class="settings-group">
                         <h3>Study Mode</h3>
+                        <p class="kb1-legend kb1-order-hint">Suggested order: kanji readings (kun'yomi → on'yomi → both), then the word modes. Every mode is open any time.</p>
                         <div class="checkbox-group">
                             <label class="checkbox-label active-option">
-                                <input type="radio" name="course-mode" value="kb1-reading-typed" checked>
+                                <input type="radio" name="course-mode" value="kb1-kanji" checked>
+                                <span class="custom-checkbox"></span>
+                                Kanji readings (訓読み・音読み)
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="course-mode" value="kb1-reading-typed">
                                 <span class="custom-checkbox"></span>
                                 Word → reading (type it)
                             </label>
@@ -599,11 +605,6 @@
                                 <input type="radio" name="course-mode" value="kb1-meaning-mc">
                                 <span class="custom-checkbox"></span>
                                 Word → meaning (choose)
-                            </label>
-                            <label class="checkbox-label active-option">
-                                <input type="radio" name="course-mode" value="kb1-kanji">
-                                <span class="custom-checkbox"></span>
-                                Kanji readings (訓読み・音読み)
                             </label>
                             <label class="checkbox-label active-option">
                                 <input type="radio" name="course-mode" value="kb1-which-typed">
@@ -636,7 +637,7 @@
                                 Write the kun'yomi 訓 (Japanese reading)
                             </label>
                             <label class="checkbox-label active-option">
-                                <input type="checkbox" id="course-kq-on-typed" data-course-kanji-type="on-typed" checked>
+                                <input type="checkbox" id="course-kq-on-typed" data-course-kanji-type="on-typed">
                                 <span class="custom-checkbox"></span>
                                 Write the on'yomi 音 (Chinese reading)
                             </label>
@@ -651,7 +652,7 @@
                                 Choose the on'yomi 音 (Chinese reading)
                             </label>
                             <label class="checkbox-label active-option">
-                                <input type="checkbox" id="course-kq-onkun" data-course-kanji-type="onkun" checked>
+                                <input type="checkbox" id="course-kq-onkun" data-course-kanji-type="onkun">
                                 <span class="custom-checkbox"></span>
                                 Kun'yomi or on'yomi?
                             </label>
@@ -1224,7 +1225,7 @@
 
     <script src="vendor/wanakana.min.js?v=5.3.1"></script>
     <script src="kb1_core.js?v=1.16"></script>
-    <script src="kb1.js?v=1.13"></script>
+    <script src="kb1.js?v=1.14"></script>
     <script src="srs_core.js?v=2.7"></script>
     <script src="srs_content_kb.js?v=1.1"></script>
     <script src="srs_content_jlpt.js?v=1.1"></script>
@@ -1234,6 +1235,6 @@
     <script src="cloud_firebase.js?v=1.0"></script>
     <script src="endless.js?v=2.9"></script>
     <script src="study_flow.js?v=1.0"></script>
-    <script src="app.js?v=1.22"></script>
+    <script src="app.js?v=1.23"></script>
 </body>
 </html>
