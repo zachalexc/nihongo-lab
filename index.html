@@ -832,10 +832,16 @@
                     </div>
                     <div class="settings-group">
                         <h3>Study Mode</h3>
+                        <p class="kb1-legend kb1-order-hint">Suggested order: kanji readings (kun'yomi → on'yomi → both), then the word modes. Every mode is open any time.</p>
                         <div class="kb1-mode-label">Class drills</div>
                         <div class="checkbox-group">
                                 <label class="checkbox-label active-option">
-                                    <input type="radio" name="kb1-mode" value="kb1-reading-typed" checked>
+                                    <input type="radio" name="kb1-mode" value="kb1-kanji" checked>
+                                    <span class="custom-checkbox"></span>
+                                    Kanji readings (訓読み・音読み)
+                                </label>
+                                <label class="checkbox-label active-option">
+                                    <input type="radio" name="kb1-mode" value="kb1-reading-typed">
                                     <span class="custom-checkbox"></span>
                                     Word → reading (type it)
                                 </label>
@@ -848,11 +854,6 @@
                                     <input type="radio" name="kb1-mode" value="kb1-meaning-mc">
                                     <span class="custom-checkbox"></span>
                                     Word → meaning (choose)
-                                </label>
-                                <label class="checkbox-label active-option">
-                                    <input type="radio" name="kb1-mode" value="kb1-kanji">
-                                    <span class="custom-checkbox"></span>
-                                    Kanji readings (訓読み・音読み)
                                 </label>
                                 <label class="checkbox-label active-option">
                                     <input type="radio" name="kb1-mode" value="kb1-which-typed">
@@ -885,7 +886,7 @@
                                 Write the kun'yomi 訓 (Japanese reading)
                             </label>
                             <label class="checkbox-label active-option">
-                                <input type="checkbox" id="kb1-kq-on-typed" data-kb1-kanji-type="on-typed" checked>
+                                <input type="checkbox" id="kb1-kq-on-typed" data-kb1-kanji-type="on-typed">
                                 <span class="custom-checkbox"></span>
                                 Write the on'yomi 音 (Chinese reading)
                             </label>
@@ -900,7 +901,7 @@
                                 Choose the on'yomi 音 (Chinese reading)
                             </label>
                             <label class="checkbox-label active-option">
-                                <input type="checkbox" id="kb1-kq-onkun" data-kb1-kanji-type="onkun" checked>
+                                <input type="checkbox" id="kb1-kq-onkun" data-kb1-kanji-type="onkun">
                                 <span class="custom-checkbox"></span>
                                 Kun'yomi or on'yomi?
                             </label>
