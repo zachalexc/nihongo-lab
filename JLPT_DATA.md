@@ -24,6 +24,37 @@ spelling for the same reading, glosses shortened to the first sense, furigana an
 Because they are derived from CC BY-SA 4.0 data, `jlpt_words.json` and `jlpt_beyond.json` are licensed **CC BY-SA 4.0**
 (share-alike: adaptations must use the same licence, with the credits above). This applies to the data files only, not to the app code.
 
+# Kanji cards (`kanji_info.json`)
+
+Used by Verbs, Adjectives and Nouns: after an answer, each kanji of the answer's kanji spelling shows a card on hover
+(meaning, kun'yomi, on'yomi and, when known, how it is read in that word). Built by `build_kanji_info.py` (build `2f16e85d8d`)
+from public data only.
+
+- `kanji`: one card per kanji used by a Verbs, Adjectives or Nouns word (771 kanji): `[meaning, [on'yomi in hiragana], [kun'yomi such as た(べる)]]`.
+- `split`: how each word is read kanji by kanji (977 words, keyed by the word's kanji and kana): `[text, reading, on | kun | special | kana]`.
+
+## Sources and licences
+- **Kanji Course data** (`course/`, see `course/COURSE_DATA.md`): the card meaning (Kanji Match meanings) and the taught readings. CC BY-SA 4.0.
+- **Kanji Match data** (`match/data/kanji_X.json`, see `match/DATA_LICENSE.md`): meanings of kanji outside the JLPT kanji lists. CC BY-SA 4.0.
+- **KANJIDIC2** (EDRDG), via jamdict-data 1.5 (`jlpt_sources/kanjidic.json`, `kanjidic_meanings.json`): readings used to classify each word's readings, and fallback meanings and readings. CC BY-SA 4.0.
+- **JmdictFurigana** (github.com/Doublevil/JmdictFurigana) on **JMdict** (EDRDG), through `jlpt_words.json` and `jlpt_beyond.json` (above): the furigana splits. CC BY-SA 4.0.
+
+## Rules
+- **Readings:** the Kanji Course's taught readings, plus every reading a Verbs, Adjectives or Nouns word uses (from its split,
+  matched against KANJIDIC2, sound changes such as rendaku and small っ included).
+- **Splits:** from `jlpt_words.json`, then `jlpt_beyond.json`, then the same word without a trailing する. A split must spell
+  the word's kanji and kana exactly. A part of several kanji (今日 = きょう) is a reading of the whole word. When a one-kanji part
+  matches no reading of its kanji (父 = とう in お父さん), that word gets no split: its cards show without the "In this word" line.
+  A conjugated form reuses its dictionary form's split when it starts with the same kanji and readings (食べます = 食/た + べます).
+- **Kanji outside the JLPT kanji lists** (31, such as 嘘, 椅, 箸, 鍵): the meaning comes from the Kanji Match card
+  (`kanji_X.json`), else the first two KANJIDIC2 meanings; the readings are the ones the words use, else the first two on'yomi and
+  two kun'yomi in KANJIDIC2. A few meanings that read badly are replaced by hand (`MEANING_OVERRIDES` in the script, such as
+  噌 "noisy; used in 味噌 (miso)").
+
+## Licence of this file
+Because it is derived from CC BY-SA 4.0 data, `kanji_info.json` is licensed **CC BY-SA 4.0** (share-alike: adaptations must use
+the same licence, with the credits above). This applies to the data file only, not to the app code.
+
 ---
 Source details (`jlpt_sources/SOURCES.md` at build time):
 
