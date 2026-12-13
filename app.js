@@ -718,6 +718,8 @@ function buildNounQuestions(words) {
 
 function initializeSession() {
     const isGroupActive = isGroupMode();
+    // Verbs / Adjectives / Nouns typed modes: load the kanji cards in the background (shown after an answer)
+    if (['verb', 'adjective', 'noun'].includes(AppState.currentCategory) && !isGroupActive) ensureKanjiInfo();
     const isConjugationActive = AppState.currentStudyMode === 'conjugation' && AppState.currentCategory === 'verb';
     const filteredVocab = getFilteredAndChunkedVocab();
     let rawQuestions = [];
@@ -1656,6 +1658,73 @@ function showMainAnswer(q, correct) {
         if (form && form.kanji) displayKanji = ` (${form.kanji})`;
     }
     UI.promptText.innerHTML += `<br><span style="color: var(--accent-color); font-size: 1.2rem;">${q.correctAnswerKana}${displayKanji}</span>`;
+    mainKanjiHover(q);
+}
+
+// --- Kanji cards in Verbs / Adjectives / Nouns (package 9) ---
+// kanji_info.json (public, CC BY-SA 4.0; built by the private build_kanji_info.py from public data only):
+// {kanji: {字: [meaning, [on...], [kun "た(べる)"...]]}, split: {"kanji\tkana": [[text, reading, on|kun|special|kana]...]}}.
+// Loaded once, in the background, when a typed Verbs / Adjectives / Nouns session starts; a failure means no cards
+// (the next session tries again). sw.js keeps it cache-first per ?v= (DATA_PATH). KANJI_INFO_V = the file's build.
+const KANJI_INFO_V = '2f16e85d8d';
+let kanjiInfo = null, kanjiInfoLoading = null;
+function ensureKanjiInfo() {
+    if (kanjiInfo) return Promise.resolve(kanjiInfo);
+    if (!kanjiInfoLoading) {
+        kanjiInfoLoading = fetch(`kanji_info.json?v=${KANJI_INFO_V}`)
+            .then(r => { if (!r.ok) throw new Error(`kanji_info.json: HTTP ${r.status}`); return r.json(); })
+            .then(d => {
+                // the class-shaped kanji entries KB1Core.kanjiTipHtml reads (meaning, kb1.on_readings, kb1.kun_readings)
+                const map = new Map();
+                for (const [c, [meaning, on, kun]] of Object.entries(d.kanji || {})) {
+                    map.set(c, { id: `ki-${c}`, type: 'kanji', meaning, base: { kanji: c, kana: '' }, kb1: {
+                        on_readings: on.map(r => [r, []]),
+                        kun_readings: kun.map(text => {
+                            const i = text.indexOf('('), stem = i < 0 ? text : text.slice(0, i);
+                            const okurigana = i < 0 ? '' : text.slice(i + 1).replace(/\)$/, '');
+                            return { text, stem, okurigana, kana: stem + okurigana, variants: [] };
+                        }),
+                        special_readings: [] } });
+                }
+                kanjiInfo = { map, split: d.split || {} };
+                return kanjiInfo;
+            })
+            .catch(() => { kanjiInfoLoading = null; return null; });
+    }
+    return kanjiInfoLoading;
+}
+
+// The split of the form shown: the base word's own split, or for a conjugated form the base split's parts up to its last
+// kanji when the form starts with them and the rest is the same kana (食べます = 食/た + べます). Otherwise null.
+function mainFormSplit(word, form) {
+    const split = kanjiInfo && kanjiInfo.split[`${word.base.kanji}\t${word.base.kana}`];
+    if (!split) return null;
+    if (form.kanji === word.base.kanji && form.kana === word.base.kana) return split;
+    let last = -1;
+    split.forEach((p, i) => { if (p[2] !== 'kana') last = i; });
+    if (last < 0) return null;
+    const head = split.slice(0, last + 1);
+    const kt = head.map(p => p[0]).join(''), kr = head.map(p => p[1]).join('');
+    if (!form.kanji.startsWith(kt) || !form.kana.startsWith(kr)) return null;
+    const rest = form.kanji.slice(kt.length);
+    if (rest !== form.kana.slice(kr.length)) return null;
+    return rest ? [...head, [rest, rest, 'kana']] : head;
+}
+
+// After showMainAnswer (typed modes): each kanji of the answer's kanji spelling shows its card on hover (PC only; the
+// CSS hides the cards on touch screens). Without a checked split the "In this word" line is left out.
+function mainKanjiHover(q) {
+    if (!kanjiInfo || isGroupMode() || !['verb', 'adjective', 'noun'].includes(AppState.currentCategory)) return;
+    const word = findWordById(q.wordId);
+    const form = word && (q.formKey === 'base' ? word.base : (word.forms && word.forms[q.formKey]));
+    const line = UI.promptText.lastElementChild;
+    if (!form || !form.kanji || !word.base.kanji || !line || !Array.from(form.kanji).some(c => /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々]/.test(c))) return;
+    const split = mainFormSplit(word, form);
+    const w = { base: { kanji: form.kanji, kana: form.kana }, kb1: { split: split || [] } };
+    const html = KB1Core.wordHoverHtml(w, kanjiInfo.map, false, { wording: { notIn: 'No card for this kanji yet' } });
+    line.innerHTML = `${q.correctAnswerKana} (<span class="main-hover" lang="ja">${html}</span>)`;
+    if (!split) line.querySelectorAll('.kt-here').forEach(el => el.remove());
+    if (line.querySelector('.kb1-kh')) line.insertAdjacentHTML('afterend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
 }
 
 // A graded main-tab answer (or Reveal, as a miss)

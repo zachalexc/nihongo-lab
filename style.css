@@ -861,15 +861,17 @@ input[type="range"]::-moz-range-thumb {
 .kb1-legend { font-size: 0.8rem; color: var(--text-secondary); margin: 0.25rem 0 0.5rem; line-height: 1.6; }
 
 /* 漢字基礎１: after a miss (word → reading, ※), each kanji of the word shows its readings on hover.
-   Mouse only: on touch screens the spans are there but nothing changes (tap support can come later). */
-.prompt-text .kb1-word .kb1-kh { display: inline; position: relative; margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
+   Mouse only: on touch screens the spans are there but nothing changes (tap support can come later).
+   Verbs / Adjectives / Nouns (package 9): the same cards on the answer line's kanji (.main-hover). */
+.prompt-text .main-hover { display: inline; margin: 0; font: inherit; color: inherit; }
+.prompt-text .kb1-word .kb1-kh, .prompt-text .main-hover .kb1-kh { display: inline; position: relative; margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }
 .prompt-text .kb1-ktip, .kb1-hover-hint { display: none; }
 @media (hover: hover) and (pointer: fine) {
-    .prompt-text .kb1-word .kb1-kh {
+    .prompt-text .kb1-word .kb1-kh, .prompt-text .main-hover .kb1-kh {
         display: inline-block; cursor: help;
         border-bottom: 2px dotted rgba(92, 138, 255, 0.4); transition: border-color 0.2s;
     }
-    .prompt-text .kb1-word .kb1-kh:hover { border-bottom-color: var(--accent-color); }
+    .prompt-text .kb1-word .kb1-kh:hover, .prompt-text .main-hover .kb1-kh:hover { border-bottom-color: var(--accent-color); }
     .prompt-text .kb1-ktip {
         display: block; position: absolute; top: calc(100% + 10px); left: calc(50% + var(--kt-shift, 0px));
         transform: translateX(-50%) translateY(-5px);
@@ -885,7 +887,7 @@ input[type="range"]::-moz-range-thumb {
         content: ''; position: absolute; bottom: 100%; left: calc(50% - var(--kt-shift, 0px));
         transform: translateX(-50%); border: 6px solid transparent; border-bottom-color: var(--border-color);
     }
-    .prompt-text .kb1-word .kb1-kh:hover .kb1-ktip {
+    .prompt-text .kb1-word .kb1-kh:hover .kb1-ktip, .prompt-text .main-hover .kb1-kh:hover .kb1-ktip {
         opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0);
     }
     .prompt-text .kb1-ktip span { display: inline; margin: 0; font-size: inherit; font-weight: inherit; color: inherit; }

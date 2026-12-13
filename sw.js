@@ -8,6 +8,8 @@
 // - The Firebase SDK (vendor/firebase/) is not precached: it is cached on first use (signed-in users only).
 // - Kanji Course data (course/): meta.json is fetched network-first and always revalidated (no-cache); course/index.json and the
 //   level files course/N*.json are DATA_PATH files (cache first per ?v=, kept in DATA_CACHE), never precached.
+// - Kanji cards for Verbs/Adjectives/Nouns (kanji_info.json?v=<build>, package 9): a DATA_PATH file too (cache first per ?v=,
+//   kept in DATA_CACHE), never precached; it works offline after the first typed Verbs/Adjectives/Nouns session online.
 // - The JLPT word data (jlpt_words.json, jlpt_beyond.json) is not precached either (its adapter srs_content_jlpt.js is): it lives in its own cache
 //   DATA_CACHE, which shell-cache cleanup never touches. Cache first for the exact URL including ?v= (a file
 //   never changes under one ?v=); network on a miss; storing a new ?v= deletes the older ones of that file.
@@ -15,14 +17,14 @@
 // Bump CACHE_VERSION whenever a precached file's ?v= changes (test_srs.js checks the list against index.html).
 'use strict';
 
-const CACHE_VERSION = 22;
+const CACHE_VERSION = 23;
 const CACHE = 'nl-shell-' + CACHE_VERSION;
 const DATA_CACHE = 'nl-data';
-const DATA_PATH = /\/(jlpt_(words|beyond)|course\/(index|N[1-5]))\.json$/;
+const DATA_PATH = /\/(jlpt_(words|beyond)|kanji_info|course\/(index|N[1-5]))\.json$/;
 const PRECACHE = [
     './',
     'index.html',
-    'style.css?v=1.21',
+    'style.css?v=1.22',
     'vendor/wanakana.min.js?v=5.3.1',
     'kb1_core.js?v=1.17',
     'kb1.js?v=1.15',
@@ -35,7 +37,7 @@ const PRECACHE = [
     'cloud_firebase.js?v=1.0',
     'endless.js?v=2.9',
     'study_flow.js?v=1.0',
-    'app.js?v=1.24',
+    'app.js?v=1.25',
     'manifest.webmanifest?v=1.0',
     'icons/icon-192.png',
     'icons/icon-512.png',
@@ -78,7 +80,7 @@ self.addEventListener('fetch', event => {
     })));
 });
 
-// JLPT word data and Kanji Course index/level files: cache first per exact URL (with ?v=), then the network; a stored new version replaces the old ones.
+// JLPT word data, Kanji Course index/level files and kanji_info.json: cache first per exact URL (with ?v=), then the network; a stored new version replaces the old ones.
 async function dataResponse(req, url) {
     const cache = await caches.open(DATA_CACHE);
     const hit = await cache.match(req);
