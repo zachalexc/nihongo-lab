@@ -27,11 +27,11 @@ Because they are derived from CC BY-SA 4.0 data, `jlpt_words.json` and `jlpt_bey
 # Kanji cards (`kanji_info.json`)
 
 Used by Verbs, Adjectives and Nouns: after an answer, each kanji of the answer's kanji spelling shows a card on hover
-(meaning, kun'yomi, on'yomi and, when known, how it is read in that word). Built by `build_kanji_info.py` (build `2f027bb433`)
+(meaning, kun'yomi, on'yomi and, when known, how it is read in that word). Built by `build_kanji_info.py` (build `5f7b8a982d`)
 from public data only.
 
-- `kanji`: one card per kanji used by a Verbs, Adjectives or Nouns word (1312 kanji): `[meaning, [on'yomi in hiragana], [kun'yomi such as た(べる)]]`.
-- `split`: how each word is read kanji by kanji (2508 words, keyed by the word's kanji and kana): `[text, reading, on | kun | special | kana]`.
+- `kanji`: one card per kanji used by a Verbs, Adjectives or Nouns word (1331 kanji): `[meaning, [on'yomi in hiragana], [kun'yomi such as た(べる)]]`.
+- `split`: how each word is read kanji by kanji (2575 words, keyed by the word's kanji and kana): `[text, reading, on | kun | special | kana]`.
 
 ## Sources and licences
 - **Kanji Course data** (`course/`, see `course/COURSE_DATA.md`): the card meaning (Kanji Match meanings) and the taught readings. CC BY-SA 4.0.
@@ -46,7 +46,7 @@ from public data only.
   the word's kanji and kana exactly. A part of several kanji (今日 = きょう) is a reading of the whole word. When a one-kanji part
   matches no reading of its kanji (父 = とう in お父さん), that word gets no split: its cards show without the "In this word" line.
   A conjugated form reuses its dictionary form's split when it starts with the same kanji and readings (食べます = 食/た + べます).
-- **Kanji outside the JLPT kanji lists** (84, such as 嘘, 椅, 箸, 鍵): the meaning comes from the Kanji Match card
+- **Kanji outside the JLPT kanji lists** (90, such as 嘘, 椅, 箸, 鍵): the meaning comes from the Kanji Match card
   (`kanji_X.json`), else the first two KANJIDIC2 meanings; the readings are the ones the words use, else the first two on'yomi and
   two kun'yomi in KANJIDIC2. A few meanings that read badly are replaced by hand (`MEANING_OVERRIDES` in the script, such as
   噌 "noisy; used in 味噌 (miso)").
@@ -57,14 +57,14 @@ the same licence, with the credits above). This applies to the data file only, n
 
 # Verbs, Adjectives and Nouns words (`data.json`, `vocab/`)
 
-Used by the Verbs, Adjectives and Nouns tabs. Built by `build_main_vocab.py` (build `b36455e615`) from public data only.
+Used by the Verbs, Adjectives and Nouns tabs. Built by `build_main_vocab.py` (build `0aa72cee04`) from public data only.
 
 - `data.json`: the N5 and N4 words (N5 113 / 85 / 422, N4 188 / 56 / 331 verbs / adjectives / nouns) and 89 extra words (below).
-- `vocab/N3.json`, `vocab/N2.json`, `vocab/N1.json`: the most common words of each harder level, at most 200 per tab
-  (N3 200 / 140 / 200; N2 200 / 141 / 200; N1 200 / 200 / 200).
+- `vocab/N3.json`, `vocab/N2.json`, `vocab/N1.json`: the most common words of each harder level, at most 210 per tab
+  (N3 210 / 141 / 210; N2 210 / 141 / 210; N1 210 / 210 / 210).
 - Row fields: id, jlptLevel, type, subType, isException, meaning, base (kana, romaji, kanji) and, for verbs and adjectives,
   forms (masu/te/ta/nai, or negative/past/pastNegative/te); alt lists other accepted readings.
-- Sizes: `data.json` 393,542 B (62,571 B gzip), `vocab/N3.json` 219,922 B (35,856 B gzip), `vocab/N2.json` 223,259 B (37,119 B gzip), `vocab/N1.json` 259,734 B (42,041 B gzip).
+- Sizes: `data.json` 393,542 B (62,571 B gzip), `vocab/N3.json` 227,367 B (37,059 B gzip), `vocab/N2.json` 230,497 B (38,322 B gzip), `vocab/N1.json` 272,719 B (44,107 B gzip).
 
 ## Sources and licences
 - **JLPT vocabulary lists** by Jonathan Waller, tanos.co.uk: which words, and the level (the easiest level a word is listed at). CC BY.
@@ -88,7 +88,7 @@ Exact versions and sha256 of every input are listed below (`tanos.json`, `jmdict
   classes). The rules reproduce the forms of the earlier hand-made file for every word the two share.
 - **Kana or kanji:** the word is shown in kana when the list writes it in kana and JMdict marks it "usually written using kana",
   or by a hand override (such as 居る → いる).
-- **N3–N1:** at most 200 words per tab and level, the most frequent first (wordfreq Zipf). N5 and N4 are complete.
+- **N3–N1:** at most 210 words per tab and level, the most frequent first (wordfreq Zipf). N5 and N4 are complete.
 - **Topic groups** of the N5–N4 nouns (people and family, food and drink, …) are Nihongo Lab's own grouping. N3–N1 nouns
   have no topic group.
 - **Extra words, not from the JLPT lists** (89): the months (1月–12月), the days of the month (1日–31日), country and region
