@@ -29,7 +29,8 @@ const ms = n => TEST_FAST ? Math.max(1, Math.round(n / 10)) : n;
 
 // --- STATE MANAGEMENT ---
 const AppState = {
-    omniDatabase: [],
+    omniDatabase: [],       // Verbs / Adjectives / Nouns words: data.json (N5–N4 + extra words), plus vocab/N3–N1.json once loaded
+    baseDatabase: [],       // data.json rows only (sentence word lookups, getWordTranslation)
     sentenceDatabase: [],
     devSentenceDatabase: [],
     devSubsets: [],
@@ -352,11 +353,89 @@ function renderMasterList(container, words, label, labelFn) {
     });
 }
 
- // Renders the master vocabulary lists for all categories to allow word exclusion.
+ // Renders the master vocabulary lists for all categories to allow word exclusion
+// (the N5–N4 words, plus the words of each ticked N3–N1 level once loaded).
 function renderMasterLists() {
-    renderMasterList(document.getElementById('master-list-verbs'), AppState.omniDatabase.filter(w => w.type === 'verb'), 'verbs');
-    renderMasterList(document.getElementById('master-list-adjectives'), AppState.omniDatabase.filter(w => w.type === 'adjective'), 'adjectives');
-    renderMasterList(document.getElementById('master-list-nouns'), AppState.omniDatabase.filter(w => w.type === 'noun'), 'nouns');
+    const lv = new Set(activeJlptLevels());
+    const shown = w => !VOCAB_LAZY.includes(w.jlptLevel) || lv.has(w.jlptLevel);
+    renderMasterList(document.getElementById('master-list-verbs'), AppState.omniDatabase.filter(w => w.type === 'verb' && shown(w)), 'verbs');
+    renderMasterList(document.getElementById('master-list-adjectives'), AppState.omniDatabase.filter(w => w.type === 'adjective' && shown(w)), 'adjectives');
+    renderMasterList(document.getElementById('master-list-nouns'), AppState.omniDatabase.filter(w => w.type === 'noun' && shown(w)), 'nouns');
+}
+
+// --- Verbs / Adjectives / Nouns: the N3–N1 words (package 7) ---
+// data.json (N5–N4) loads with the page; vocab/N3.json, N2.json and N1.json load only when their box in the top "JLPT Level"
+// row is ticked (before a session starts). A level that fails is skipped this session and tried again at the next Start.
+// VOCAB_V = the shared build of the four files (the first 10 hex of the sha256 of their bytes; checked by test_main_vocab.py
+// and test_main.py). sw.js keeps vocab/N*.json cache-first per ?v= (DATA_PATH) and precaches data.json?v=<VOCAB_V>.
+const VOCAB_V = 'b36455e615';
+const VOCAB_LAZY = ['N3', 'N2', 'N1'];
+const vocabLevels = { loaded: new Set(), loading: new Map(), failed: new Set() };
+
+function activeJlptLevels() {
+    return Array.from(UI.jlptCheckboxes).filter(cb => cb.checked).map(cb => cb.dataset.jlptTarget);
+}
+
+function loadVocabLevel(lv) {
+    if (vocabLevels.loaded.has(lv)) return Promise.resolve(true);
+    if (!vocabLevels.loading.has(lv)) {
+        vocabLevels.loading.set(lv, fetch(`vocab/${lv}.json?v=${VOCAB_V}`)
+            .then(r => { if (!r.ok) throw new Error(`vocab/${lv}.json: HTTP ${r.status}`); return r.json(); })
+            .then(rows => {
+                if (!vocabLevels.loaded.has(lv)) AppState.omniDatabase = AppState.omniDatabase.concat(rows.filter(w => w.jlptLevel === lv));
+                vocabLevels.loaded.add(lv);
+                vocabLevels.failed.delete(lv);
+                return true;
+            })
+            .catch(() => { vocabLevels.failed.add(lv); return false; })
+            .finally(() => { vocabLevels.loading.delete(lv); }));
+    }
+    return vocabLevels.loading.get(lv);
+}
+
+// Loads the ticked N3–N1 levels that aren't loaded (or failed) yet; null when there is nothing to load.
+function ensureVocabLevels() {
+    const need = activeJlptLevels().filter(lv => VOCAB_LAZY.includes(lv) && !vocabLevels.loaded.has(lv) && !vocabLevels.failed.has(lv));
+    if (!need.length) return null;
+    const p = Promise.all(need.map(loadVocabLevel)).then(() => {
+        renderSubsetCheckboxes();
+        renderMasterLists();
+        updateLiveEstimator();
+    });
+    updateLiveEstimator();
+    return p;
+}
+
+// N3–N1 nouns have no topic group (subType "noun"): they follow the level only. The other groups filter as before.
+function inActiveGroups(word, activeGroups) {
+    return (word.type === 'noun' && word.subType === 'noun') || activeGroups.includes(word.subType);
+}
+
+// Other accepted answers in Verbs / Adjectives / Nouns (meaning → word): for the dictionary form, the word's other readings
+// (alt: the same dictionary entry); and the same form of every other word of the tab with the identical meaning (P7-6).
+// Never alt readings for a conjugated form.
+function mainMeaningIndex() {
+    const index = new Map();
+    for (const w of AppState.omniDatabase) {
+        const k = `${w.type}\t${w.meaning}`;
+        if (!index.has(k)) index.set(k, []);
+        index.get(k).push(w);
+    }
+    return index;
+}
+
+function mainAcceptAnswers(word, formKey, index) {
+    const out = new Set();
+    if (formKey === 'base') (word.alt || []).forEach(a => out.add(a));
+    for (const o of index.get(`${word.type}\t${word.meaning}`) || []) {
+        if (o === word) continue;
+        const f = formKey === 'base' ? o.base : (o.forms && o.forms[formKey]);
+        if (!f) continue;
+        if (f.kana) out.add(f.kana);
+        if (f.kanji) out.add(f.kanji);
+        if (f.romaji) out.add(f.romaji.toLowerCase());
+    }
+    return Array.from(out);
 }
 
 // Renders the 110 Sentence Subsets into the exclusion master list.
@@ -405,7 +484,7 @@ function renderSubsetCheckboxes() {
     let filtered = AppState.omniDatabase.filter(word => 
         word.type === AppState.currentCategory &&
         activeLevels.includes(word.jlptLevel) && 
-        activeGroups.includes(word.subType)
+        inActiveGroups(word, activeGroups)
     );
 
     // 2. Alphabetical Sort
@@ -475,7 +554,7 @@ function getFilteredAndChunkedVocab() {
     let filtered = AppState.omniDatabase.filter(word => 
         word.type === AppState.currentCategory &&
         activeLevels.includes(word.jlptLevel) && 
-        activeGroups.includes(word.subType)
+        inActiveGroups(word, activeGroups)
     );
 
     // Apply strict sorting and deterministic shuffling
@@ -586,6 +665,15 @@ function updateLiveEstimator() {
     }
 
     // --- VOCABULARY CATEGORY ESTIMATOR ---
+    // (N3–N1: "Loading N3 words…" while a ticked level loads; a level that failed is named and skipped)
+    const loadingLv = activeJlptLevels().filter(lv => vocabLevels.loading.has(lv));
+    if (loadingLv.length) {
+        UI.estimatorText.innerHTML = `Loading ${loadingLv.join(', ')} words…`;
+        UI.startBtn.disabled = true;
+        return;
+    }
+    const failedLv = activeJlptLevels().filter(lv => vocabLevels.failed.has(lv));
+    const failedNote = failedLv.length ? `<br><span class="vocab-load-failed" style="font-size: 0.85rem; color: var(--error-color);">Couldn't load the ${failedLv.join(', ')} words: skipped this session (tried again at the next Start).</span>` : '';
     const isGroupActive = isGroupMode();
     const filteredVocab = getFilteredAndChunkedVocab();
 
@@ -615,7 +703,7 @@ function updateLiveEstimator() {
         });
     }
 
-    UI.estimatorText.innerHTML = `Estimated Flashcards: <span>${estimatedCount}</span>`;
+    UI.estimatorText.innerHTML = `Estimated Flashcards: <span>${estimatedCount}</span>` + failedNote;
 }
 
 
@@ -716,7 +804,17 @@ function buildNounQuestions(words) {
 
 // Parses settings, filters omniDatabase, and builds the study queue.
 
-function initializeSession() {
+function initializeSession(opts) {
+    // Verbs / Adjectives / Nouns: load the ticked N3–N1 levels first (a level that failed is tried again at each Start)
+    if (['verb', 'adjective', 'noun'].includes(AppState.currentCategory) && !(opts && opts.vocabReady)) {
+        vocabLevels.failed.clear();
+        const p = ensureVocabLevels();
+        if (p) {
+            UI.startBtn.disabled = true;
+            p.then(() => { UI.startBtn.disabled = false; initializeSession({ vocabReady: true }); });
+            return;
+        }
+    }
     const isGroupActive = isGroupMode();
     // Verbs / Adjectives / Nouns typed modes: load the kanji cards in the background (shown after an answer)
     if (['verb', 'adjective', 'noun'].includes(AppState.currentCategory) && !isGroupActive) ensureKanjiInfo();
@@ -914,13 +1012,19 @@ function initializeSession() {
         });
     } else if (AppState.currentCategory === 'noun') {
         // --- MODE 3: Noun Translation ---
+        const index = mainMeaningIndex();
         rawQuestions = buildNounQuestions(filteredVocab);
+        rawQuestions.forEach((q, i) => {
+            const accept = mainAcceptAnswers(filteredVocab[i], 'base', index);
+            if (accept.length) q.acceptAnswers = accept;
+        });
     } else {
         // --- MODE 4: Translation (Verbs/Adjectives) ---
         const activeForms = AppState.currentCategory === 'verb'
             ? Array.from(UI.formCheckboxes).filter(cb => cb.checked).map(cb => cb.dataset.formTarget)
             : Array.from(UI.tabAdjectives.querySelectorAll('[data-adj-form]')).filter(cb => cb.checked).map(cb => cb.dataset.adjForm);
 
+        const index = mainMeaningIndex();
         filteredVocab.forEach(word => {
             activeForms.forEach(formKey => {
                 const targetForm = formKey === 'base' ? word.base : (word.forms ? word.forms[formKey] : null);
@@ -928,7 +1032,9 @@ function initializeSession() {
                                         formKey.charAt(0).toUpperCase() + formKey.slice(1);
 
                 if (targetForm && (targetForm.kana || targetForm.romaji)) {
+                    const accept = mainAcceptAnswers(word, formKey, index);
                     rawQuestions.push({
+                        ...(accept.length ? { acceptAnswers: accept } : {}),
                         wordId: word.id,
                         formKey: formKey,
                         promptText: `Translate: <span>${word.meaning} &rarr; ${displayFormName}-form</span>`,
@@ -1666,7 +1772,7 @@ function showMainAnswer(q, correct) {
 // {kanji: {字: [meaning, [on...], [kun "た(べる)"...]]}, split: {"kanji\tkana": [[text, reading, on|kun|special|kana]...]}}.
 // Loaded once, in the background, when a typed Verbs / Adjectives / Nouns session starts; a failure means no cards
 // (the next session tries again). sw.js keeps it cache-first per ?v= (DATA_PATH). KANJI_INFO_V = the file's build.
-const KANJI_INFO_V = '2f16e85d8d';
+const KANJI_INFO_V = '2f027bb433';
 let kanjiInfo = null, kanjiInfoLoading = null;
 function ensureKanjiInfo() {
     if (kanjiInfo) return Promise.resolve(kanjiInfo);
@@ -2461,8 +2567,9 @@ function findWordById(id) {
 function findExactMatch(text, reading) {
     if (!text && !reading) return null;
 
-    // 1. Try to find a direct match on the base form
-    let match = AppState.omniDatabase.find(w => 
+    // 1. Try to find a direct match on the base form (data.json words only, not the N3–N1 files)
+    const db = AppState.baseDatabase;
+    let match = db.find(w => 
         (w.base.kanji && w.base.kanji === text) || 
         (w.base.kana === text) || 
         (w.base.kana === reading)
@@ -2470,7 +2577,7 @@ function findExactMatch(text, reading) {
     if (match) return match;
 
     // 2. Try the explicit conjugated forms (masu, te, ta, nai, negative, etc.)
-    return AppState.omniDatabase.find(w => {
+    return db.find(w => {
         if (!w.forms) return false;
         return Object.values(w.forms).some(form => 
             (form.kanji && form.kanji === text) || 
@@ -3069,6 +3176,11 @@ UI.settingsSection.addEventListener('change', (e) => {
         if (isParentFilter) {
             renderSubsetCheckboxes();
         }
+        // JLPT Level row: a ticked N3–N1 level loads its words; the master lists follow the ticked levels
+        if (e.target.dataset.jlptTarget) {
+            ensureVocabLevels();
+            renderMasterLists();
+        }
 
         // Always save state and update estimator for any other checkbox change (like subsets)
         saveSettings();
@@ -3150,7 +3262,7 @@ async function initApp() {
     } catch (_) { /* no URL API: keep it hidden */ }
     try {
         const [respVocab, respSentences] = await Promise.all([
-            fetch('data.json'),
+            fetch(`data.json?v=${VOCAB_V}`),
             fetch('sentence_data.json')
         ]);
 
@@ -3159,6 +3271,7 @@ async function initApp() {
         }
 
         AppState.omniDatabase = await respVocab.json();
+        AppState.baseDatabase = AppState.omniDatabase;
         AppState.sentenceDatabase = await respSentences.json();
 
         // Group sentences by ID prefix (e.g., "1_1", "1_2" -> group "1")
@@ -3180,6 +3293,8 @@ async function initApp() {
         renderDevSentenceHistory();
         // 3. Update estimator based on full loaded state
         updateLiveEstimator();
+        // 3b. N3–N1 levels restored as ticked: load their words (the subsets, lists and estimate follow)
+        ensureVocabLevels();
         // 4. Initialize WanaKana text conversion
         wanakana.bind(UI.answerInput, { IMEMode: true });
         // 5. Render the master exclusion lists
