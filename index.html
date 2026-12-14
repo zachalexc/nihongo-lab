@@ -163,7 +163,7 @@
                         N1
                     </label>
                 </div>
-                <p class="subtitle" id="jlpt-level-note" style="font-size: 0.8rem; margin-top: 0.5rem;">N3–N1: the 200 most common words per tab and level.</p>
+                <p class="subtitle" id="jlpt-level-note" style="font-size: 0.8rem; margin-top: 0.5rem;">N3–N1: the 210 most common words per tab and level.</p>
             </div>
 
             <div class="tabs-nav">
@@ -190,11 +190,6 @@
                         <input type="radio" name="verb-study-mode" value="conjugation">
                         <span class="custom-checkbox"></span>
                         Conjugation
-                    </label>
-                    <label class="checkbox-label active-option">
-                        <input type="radio" name="verb-study-mode" value="group">
-                        <span class="custom-checkbox"></span>
-                        Group Identification
                     </label>
                 </div>
             </div>
@@ -259,6 +254,11 @@
                                 <input type="radio" name="target-form" value="nai" data-target-form="nai">
                                 <span class="custom-checkbox"></span>
                                 Nai
+                            </label>
+                            <label class="checkbox-label active-option">
+                                <input type="radio" name="target-form" value="group" data-target-form="group">
+                                <span class="custom-checkbox"></span>
+                                Group (I / II / III)
                             </label>
                         </div>
                     </div>
@@ -390,6 +390,22 @@
             </div>
 
             <div id="tab-nouns" class="hidden">
+                <div class="settings-group">
+                    <h3>Study Mode</h3>
+                    <div class="checkbox-group">
+                        <label class="checkbox-label active-option">
+                            <input type="radio" name="noun-study-mode" value="word-reading" checked>
+                            <span class="custom-checkbox"></span>
+                            Word → reading
+                        </label>
+                        <label class="checkbox-label active-option">
+                            <input type="radio" name="noun-study-mode" value="translation">
+                            <span class="custom-checkbox"></span>
+                            Meaning → word
+                        </label>
+                    </div>
+                    <p class="subtitle" id="noun-kana-note" style="font-size: 0.8rem; margin-top: 0.5rem;">Words written only in kana are skipped in this mode.</p>
+                </div>
                 <div class="settings-group">
                     <h3>
                         <span>Noun Groups</span>
@@ -1253,6 +1269,6 @@
     <script src="cloud_firebase.js?v=1.0"></script>
     <script src="endless.js?v=2.9"></script>
     <script src="study_flow.js?v=1.0"></script>
-    <script src="app.js?v=1.26"></script>
+    <script src="app.js?v=1.27"></script>
 </body>
 </html>

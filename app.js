@@ -190,8 +190,26 @@ function activeCourse(c = AppState.currentCategory) {
 }
 
 // Mode checks shared by the tabs. The 漢字基礎１ tab runs the same modes on class data.
+// Verb groups (round 30, R29-5): "Group (I / II / III)" is a Target Form of Conjugation; the given form is shown.
+// ('group' as a mode is only what an old save held; loadSettings turns it into Conjugation → Group.)
 function isGroupMode() {
-    return AppState.currentStudyMode === 'group' && (AppState.currentCategory === 'verb' || isCourseCat());
+    if (AppState.currentCategory !== 'verb') return false;
+    if (AppState.currentStudyMode === 'group') return true;
+    return AppState.currentStudyMode === 'conjugation' &&
+        document.querySelector('input[name="target-form"]:checked')?.value === 'group';
+}
+// The mode each tab starts in when it is shown (B0, round 30: Adjectives and Nouns set their own mode, so a
+// Sentences Flash / Listening mode never carries over to them). Nouns: word → reading unless meaning → word is ticked.
+function tabStudyMode(category) {
+    const radio = name => document.querySelector(`input[name="${name}"]:checked`)?.value;
+    if (category === 'sentence') return radio('sentence-study-mode') || 'reading';
+    if (category === 'verb') return radio('verb-study-mode') || 'translation';
+    if (category === 'adjective') return 'translation';
+    if (category === 'noun') return radio('noun-study-mode') || 'word-reading';
+    if (category === 'dev') return 'reading';
+    if (isCourseCat(category)) return radio(`${category}-mode`) || 'kb1-reading-typed';
+    if (category === 'jlpt') return 'jlpt-endless';
+    return AppState.currentStudyMode;
 }
 function isFlashMode() {
     return (AppState.currentCategory === 'sentence' || isCourseCat()) &&
@@ -242,6 +260,10 @@ function updateModeUI() {
         }
     }
 
+    // Nouns: the "kana-only words are skipped" note shows in word → reading only
+    const nounKanaNote = document.getElementById('noun-kana-note');
+    if (nounKanaNote) nounKanaNote.classList.toggle('hidden', AppState.currentStudyMode !== 'word-reading');
+
     // Toggle Final Review Delay visibility based on Kanji Practice Mode
     const finalDelayWrapper = document.getElementById('final-delay-wrapper');
     const kanjiToggle = document.getElementById('kanji-practice-toggle');
@@ -257,18 +279,8 @@ function updateModeUI() {
 function switchTab(category) {
     AppState.currentCategory = category;
 
-    // ADD THIS: Sync Study Mode state based on the newly selected tab
-    if (category === 'sentence') {
-        AppState.currentStudyMode = document.querySelector('input[name="sentence-study-mode"]:checked')?.value || 'reading';
-    } else if (category === 'verb') {
-        AppState.currentStudyMode = document.querySelector('input[name="verb-study-mode"]:checked')?.value || 'translation';
-    } else if (category === 'dev') {
-        AppState.currentStudyMode = 'reading';
-    } else if (isCourseCat(category)) {
-        AppState.currentStudyMode = document.querySelector(`input[name="${category}-mode"]:checked`)?.value || 'kb1-reading-typed';
-    } else if (category === 'jlpt') {
-        AppState.currentStudyMode = 'jlpt-endless';
-    }
+    // Sync the study mode with the newly selected tab (every tab sets its own: round 30, B0)
+    AppState.currentStudyMode = tabStudyMode(category);
 
     const targetId = (category === 'dev' || isCourseCat(category) || category === 'jlpt') ? `tab-${category}` : `tab-${category}s`;
 
@@ -368,7 +380,7 @@ function renderMasterLists() {
 // row is ticked (before a session starts). A level that fails is skipped this session and tried again at the next Start.
 // VOCAB_V = the shared build of the four files (the first 10 hex of the sha256 of their bytes; checked by test_main_vocab.py
 // and test_main.py). sw.js keeps vocab/N*.json cache-first per ?v= (DATA_PATH) and precaches data.json?v=<VOCAB_V>.
-const VOCAB_V = 'b36455e615';
+const VOCAB_V = '0aa72cee04';
 const VOCAB_LAZY = ['N3', 'N2', 'N1'];
 const vocabLevels = { loaded: new Set(), loading: new Map(), failed: new Set() };
 
@@ -436,6 +448,40 @@ function mainAcceptAnswers(word, formKey, index) {
         if (f.romaji) out.add(f.romaji.toLowerCase());
     }
     return Array.from(out);
+}
+
+// Nouns (round 30). A spelling with a kanji: word → reading asks only these (kana-only nouns are skipped).
+const hasKanjiChar = s => /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff々]/.test(s || '');
+// Spellings shared by 2+ noun rows of the loaded levels (Nouns sessions load all of N5–N1 first): their word → reading
+// prompt shows the meaning, so the reading asked for is clear (生 なま / せい).
+function sharedNounSpellings() {
+    const n = new Map();
+    for (const w of AppState.omniDatabase) if (w.type === 'noun' && w.base.kanji) n.set(w.base.kanji, (n.get(w.base.kanji) || 0) + 1);
+    return new Set([...n].filter(([, c]) => c > 1).map(([k]) => k));
+}
+// Meaning → word synonyms (Rule A, R29-4): a noun card also accepts every other noun row (N5–N1) one of whose meaning
+// items equals the card's first meaning item, case-folded (朝 "morning" accepts 午前 "morning; a.m."). Nouns only.
+const meaningItems = m => String(m || '').split(';').map(x => x.trim().toLowerCase()).filter(Boolean);
+function nounSynonymIndex() {
+    const index = new Map();
+    for (const w of AppState.omniDatabase) {
+        if (w.type !== 'noun') continue;
+        for (const it of new Set(meaningItems(w.meaning))) {
+            if (!index.has(it)) index.set(it, []);
+            index.get(it).push(w);
+        }
+    }
+    return index;
+}
+function nounSynonymAnswers(word, index) {
+    const out = new Set();
+    for (const o of index.get(meaningItems(word.meaning)[0]) || []) {
+        if (o === word) continue;
+        if (o.base.kana) out.add(o.base.kana);
+        if (o.base.kanji) out.add(o.base.kanji);
+        if (o.base.romaji) out.add(o.base.romaji.toLowerCase());
+    }
+    return out;
 }
 
 // Renders the 110 Sentence Subsets into the exclusion master list.
@@ -692,8 +738,10 @@ function updateLiveEstimator() {
         const activeForms = config.selector ? Array.from(config.panel.querySelectorAll(config.selector))
             .filter(cb => cb.checked)
             .map(cb => cb.dataset[config.attr]) : ['base'];
+        const nounReading = AppState.currentCategory === 'noun' && AppState.currentStudyMode === 'word-reading';
 
         filteredVocab.forEach(word => {
+            if (nounReading && !hasKanjiChar(word.base.kanji)) return;   // kana-only nouns are skipped in word → reading
             activeForms.forEach(formKey => {
                 const targetForm = formKey === 'base' ? word.base : (word.forms ? word.forms[formKey] : null);
                 if (targetForm && (targetForm.kana || targetForm.romaji)) {
@@ -774,17 +822,20 @@ function buildReadingQuestion(item, extra = {}) {
     }, extra);
 }
 
-// Verb group identification (Verbs tab, 漢字基礎１): words in data.json format.
-function buildGroupQuestions(words) {
-    return words.map(word => {
+// Verb group identification (Verbs tab: Conjugation with the Target Form "Group"): words in data.json format.
+// givenKey = the Given Form shown (base = dictionary form, as before; masu, te, ta, nai). A word without it is left out.
+function buildGroupQuestions(words, givenKey = 'base') {
+    return words.flatMap(word => {
+        const form = givenKey === 'base' ? word.base : (word.forms && word.forms[givenKey]);
+        if (!form || !form.kana) return [];
         const exceptionMarker = word.isException ? ' ⚠️' : '';
-        return {
+        return [{
             wordId: word.id,
             formKey: 'base', 
-            promptText: `Identify Group: <span>${word.base.kana} (${word.meaning})${exceptionMarker}</span>`,
+            promptText: `Identify Group: <span>${form.kana} (${word.meaning})${exceptionMarker}</span>`,
             correctAnswer: word.subType,
             step: 0
-        };
+        }];
     });
 }
 
@@ -802,6 +853,33 @@ function buildNounQuestions(words) {
     }));
 }
 
+// Nouns, word → reading (round 30, the Nouns default): the spelling is shown, its reading is typed (kana or romaji).
+// Accepted besides: the row's alt readings only (another word's reading is wrong here). kanjiText '' so that typing the
+// shown kanji back is not "correct" and neither Kanji Practice nor Quick Reveal fires. Kana-only nouns are skipped.
+// shared = spellings with 2+ noun rows: the prompt adds the meaning in small text.
+function buildNounReadingQuestions(words, shared) {
+    const esc = KB1Core.escapeHtml;
+    return words.filter(w => hasKanjiChar(w.base.kanji)).map(word => {
+        const alt = word.alt || [];
+        const accept = [...alt, ...alt.map(a => wanakana.toRomaji(a).toLowerCase())];
+        const hint = shared && shared.has(word.base.kanji)
+            ? `<div class="noun-reading-hint" style="font-size: 0.95rem; color: var(--text-secondary); margin-top: 0.3rem;">${esc(word.meaning)}</div>` : '';
+        return {
+            ...(accept.length ? { acceptAnswers: accept } : {}),
+            wordId: word.id,
+            formKey: 'base',
+            promptText: `Type the reading: <span lang="ja">${esc(word.base.kanji)}</span>${hint}`,
+            correctAnswerKana: word.base.kana,
+            correctAnswerRomaji: word.base.romaji,
+            readText: word.base.kana,
+            kanjiText: '',
+            meaning: word.meaning,
+            nounReading: true,
+            step: 0
+        };
+    });
+}
+
 // Parses settings, filters omniDatabase, and builds the study queue.
 
 function initializeSession(opts) {
@@ -812,6 +890,19 @@ function initializeSession(opts) {
         if (p) {
             UI.startBtn.disabled = true;
             p.then(() => { UI.startBtn.disabled = false; initializeSession({ vocabReady: true }); });
+            return;
+        }
+    }
+    // Nouns: the shared-spelling hints (word → reading) and the synonym answers (meaning → word) look at every noun row of
+    // N5–N1, so the N3–N1 files load first (cache first; a level that fails is left out of these lookups only)
+    if (AppState.currentCategory === 'noun' && !(opts && opts.nounsReady)) {
+        const rest = VOCAB_LAZY.filter(lv => !vocabLevels.loaded.has(lv));
+        if (rest.length) {
+            UI.startBtn.disabled = true;
+            Promise.all(rest.map(loadVocabLevel)).then(() => {
+                UI.startBtn.disabled = false;
+                initializeSession({ vocabReady: true, nounsReady: true });
+            });
             return;
         }
     }
@@ -981,8 +1072,10 @@ function initializeSession(opts) {
             }));
         });
     } else if (isGroupActive) {
-        // --- MODE 1: Verb Group Identification ---
-        rawQuestions = buildGroupQuestions(filteredVocab);
+        // --- MODE 1: Verb groups (Conjugation, Target Form "Group"; the Given Form is shown) ---
+        const givenKey = AppState.currentStudyMode === 'conjugation'
+            ? (UI.settingsSection.querySelector('input[name="given-form"]:checked')?.value || 'base') : 'base';
+        rawQuestions = buildGroupQuestions(filteredVocab, givenKey);
     } else if (isConjugationActive) {
         // --- MODE 2: Verb Conjugation (Single Form to Form) ---
         const givenKey = UI.settingsSection.querySelector('input[name="given-form"]:checked')?.value;
@@ -1010,13 +1103,24 @@ function initializeSession(opts) {
                 step: 0
             });
         });
+    } else if (AppState.currentCategory === 'noun' && AppState.currentStudyMode !== 'translation') {
+        // --- MODE 3a: Nouns, word → reading (the default since round 30) ---
+        rawQuestions = buildNounReadingQuestions(filteredVocab, sharedNounSpellings());
     } else if (AppState.currentCategory === 'noun') {
-        // --- MODE 3: Noun Translation ---
+        // --- MODE 3b: Nouns, meaning → word: alt, identical meanings (P7-6) and Rule A synonyms (R29-4) ---
         const index = mainMeaningIndex();
+        const syn = nounSynonymIndex();
         rawQuestions = buildNounQuestions(filteredVocab);
         rawQuestions.forEach((q, i) => {
-            const accept = mainAcceptAnswers(filteredVocab[i], 'base', index);
-            if (accept.length) q.acceptAnswers = accept;
+            const w = filteredVocab[i];
+            const accept = new Set(mainAcceptAnswers(w, 'base', index));
+            nounSynonymAnswers(w, syn).forEach(a => accept.add(a));
+            // the card's own word (and its alt readings): an accepted answer outside these gets the "Also right" note
+            const own = [w.base.kana, w.base.kanji, String(w.base.romaji || '').toLowerCase(), ...(w.alt || [])].filter(Boolean);
+            own.forEach(a => accept.delete(a));
+            (w.alt || []).forEach(a => accept.add(a));
+            if (accept.size) q.acceptAnswers = Array.from(accept);
+            q.ownAnswers = own;
         });
     } else {
         // --- MODE 4: Translation (Verbs/Adjectives) ---
@@ -1076,7 +1180,7 @@ function initializeSession(opts) {
     UI.studySection.querySelector('.study-card')?.classList.toggle('kb1-session', isCourseCat());
     UI.answerInput.placeholder = isCourseCat() ? 'Type the reading in kana…' : 'Type answer in romaji or kana...';
     
-    if (AppState.currentStudyMode === 'flash' || AppState.currentStudyMode === 'listening') {
+    if (isFlashMode()) {
         UI.revealBtn.textContent = 'End Session';
     }
 
@@ -1349,7 +1453,7 @@ async function evaluateAnswer(submittedAnswer) {
             return;
         }
 
-        if (AppState.currentStudyMode === 'flash' || AppState.currentStudyMode === 'listening') {
+        if (isFlashMode()) {
             const score = calculateSimilarity(submittedAnswer, currentQuestion.correctAnswerKana);
             
             AppState.sessionResults.push({
@@ -1408,6 +1512,9 @@ async function evaluateAnswer(submittedAnswer) {
             
             isCorrect = isKanaMatch || isExactKanjiMatch;
             visualTarget = UI.answerInput;
+            // Nouns meaning → word: right, but with another noun's word (a synonym): the card's word is shown too (R29-4)
+            currentQuestion._otherWord = !!(isCorrect && currentQuestion.ownAnswers && !isExactKanjiMatch &&
+                !currentQuestion.ownAnswers.includes(submittedAnswer.trim()) && !currentQuestion.ownAnswers.includes(normalizedInput));
             
             // Attach flags temporarily to use in the logic below
             currentQuestion._isExactKanjiMatch = isExactKanjiMatch;
@@ -1727,7 +1834,31 @@ function processCorrectAnswerVisuals(currentQuestion) {
         delay = dynamicDelay; 
     }
 
+    // Nouns (round 30): word → reading shows "kana · meaning", and a synonym answer shows the card's word, for at
+    // least 1.2 s before moving on (otherwise the learner would never see them)
+    const after = mainAfterLine(currentQuestion);
+    if (!isGroupActive && after) {
+        UI.promptText.insertAdjacentHTML('beforeend', after);
+        delay = Math.max(delay, 1200);
+    }
+
     setTimeout(() => loadNextQuestion(), ms(delay));
+}
+
+// Nouns: the line shown after a correct answer (empty for every other card)
+function mainAfterLine(q) {
+    const esc = KB1Core.escapeHtml;
+    if (q._otherWord) return mainOtherWordNote(q);
+    if (q.nounReading) return `<div class="main-after" style="color: var(--success-color); font-size: 1.2rem; margin-top: 0.4rem;">` +
+        `<span lang="ja">${esc(q.correctAnswerKana)}</span> · ${esc(q.meaning || '')}</div>`;
+    return '';
+}
+function mainOtherWordNote(q) {
+    const esc = KB1Core.escapeHtml;
+    const w = findWordById(q.wordId);
+    const word = w && w.base.kanji ? `${esc(w.base.kanji)} (${esc(w.base.kana)})` : esc(q.correctAnswerKana);
+    return `<div class="main-after main-other-word" style="color: var(--text-secondary); font-size: 1rem; margin-top: 0.4rem;">` +
+        `Also right — this card's word: <span lang="ja">${word}</span></div>`;
 }
 
 // --- Verbs / Adjectives / Nouns: the shared answer flow (study_flow.js) ---
@@ -1763,8 +1894,13 @@ function showMainAnswer(q, correct) {
         const form = q.formKey === 'base' ? word.base : (word.forms && word.forms[q.formKey]);
         if (form && form.kanji) displayKanji = ` (${form.kanji})`;
     }
-    UI.promptText.innerHTML += `<br><span style="color: var(--accent-color); font-size: 1.2rem;">${q.correctAnswerKana}${displayKanji}</span>`;
+    UI.promptText.innerHTML += `<br><span style="color: var(--accent-color); font-size: 1.2rem;">${q.correctAnswerKana}${displayKanji}${mainAnswerTail(q)}</span>`;
     mainKanjiHover(q);
+    if (correct && q._otherWord) UI.promptText.insertAdjacentHTML('beforeend', mainOtherWordNote(q));
+}
+// Nouns word → reading: " · meaning" after the answer (escaped)
+function mainAnswerTail(q) {
+    return q.nounReading ? ` · ${KB1Core.escapeHtml(q.meaning || '')}` : '';
 }
 
 // --- Kanji cards in Verbs / Adjectives / Nouns (package 9) ---
@@ -1772,7 +1908,7 @@ function showMainAnswer(q, correct) {
 // {kanji: {字: [meaning, [on...], [kun "た(べる)"...]]}, split: {"kanji\tkana": [[text, reading, on|kun|special|kana]...]}}.
 // Loaded once, in the background, when a typed Verbs / Adjectives / Nouns session starts; a failure means no cards
 // (the next session tries again). sw.js keeps it cache-first per ?v= (DATA_PATH). KANJI_INFO_V = the file's build.
-const KANJI_INFO_V = '2f027bb433';
+const KANJI_INFO_V = '5f7b8a982d';
 let kanjiInfo = null, kanjiInfoLoading = null;
 function ensureKanjiInfo() {
     if (kanjiInfo) return Promise.resolve(kanjiInfo);
@@ -1828,7 +1964,7 @@ function mainKanjiHover(q) {
     const split = mainFormSplit(word, form);
     const w = { base: { kanji: form.kanji, kana: form.kana }, kb1: { split: split || [] } };
     const html = KB1Core.wordHoverHtml(w, kanjiInfo.map, false, { wording: { notIn: 'No card for this kanji yet' } });
-    line.innerHTML = `${q.correctAnswerKana} (<span class="main-hover" lang="ja">${html}</span>)`;
+    line.innerHTML = `${q.correctAnswerKana} (<span class="main-hover" lang="ja">${html}</span>)${mainAnswerTail(q)}`;
     if (!split) line.querySelectorAll('.kt-here').forEach(el => el.remove());
     if (line.querySelector('.kb1-kh')) line.insertAdjacentHTML('afterend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
 }
@@ -2244,7 +2380,7 @@ function finishSession() {
     clearElementFlash(UI.answerInput);
     clearElementFlash(UI.groupBtnsContainer);
 
-    if (AppState.currentStudyMode === 'flash' || AppState.currentStudyMode === 'listening') {
+    if (isFlashMode()) {
         const totalScore = AppState.sessionResults.reduce((sum, res) => sum + res.score, 0);
         const averageScore = AppState.sessionResults.length > 0 ? (totalScore / AppState.sessionResults.length).toFixed(1) : 0;
         UI.promptText.innerHTML = `Session Complete! <br><span style="color: var(--accent-color);">Average Accuracy: ${averageScore}%</span>`;
@@ -2333,7 +2469,7 @@ function retakeSession() {
     if (UI.choiceBtnsContainer) { clearElementFlash(UI.choiceBtnsContainer); UI.choiceBtnsContainer.classList.add('hidden'); }
     UI.answerInput.classList.remove('hidden');
     UI.submitBtn.classList.remove('hidden');
-    UI.revealBtn.textContent = (AppState.currentStudyMode === 'flash' || AppState.currentStudyMode === 'listening') ? 'End Session' : 'Reveal';
+    UI.revealBtn.textContent = isFlashMode() ? 'End Session' : 'Reveal';
     
     UI.revealBtn.onclick = null;
     UI.retakeBtn.classList.add('hidden');
@@ -2673,6 +2809,11 @@ function saveSettings() {
     // Save both verb and sentence modes
     const activeVerbRadio = UI.settingsSection.querySelector('input[name="verb-study-mode"]:checked');
     if (activeVerbRadio) settingsState['verb-study-mode'] = activeVerbRadio.value;
+    // Nouns mode and the Conjugation forms (round 30)
+    ['noun-study-mode', 'given-form', 'target-form'].forEach(name => {
+        const r = UI.settingsSection.querySelector(`input[name="${name}"]:checked`);
+        if (r) settingsState[name] = r.value;
+    });
 
     const activeSentenceRadio = UI.settingsSection.querySelector('input[name="sentence-study-mode"]:checked');
     if (activeSentenceRadio) settingsState['sentence-study-mode'] = activeSentenceRadio.value;
@@ -2735,6 +2876,18 @@ function loadSettings() {
         });
 
         // Restore radio states properly
+        ['noun-study-mode', 'given-form', 'target-form'].forEach(name => {
+            const radio = settingsState[name] && UI.settingsSection.querySelector(`input[name="${name}"][value="${settingsState[name]}"]`);
+            if (radio) radio.checked = true;
+        });
+        // An old save's "Group Identification" mode is Conjugation, Dictionary → Group now (round 30, R29-5)
+        if (settingsState['verb-study-mode'] === 'group') {
+            settingsState['verb-study-mode'] = 'conjugation';
+            const given = UI.settingsSection.querySelector('input[name="given-form"][value="base"]');
+            const target = UI.settingsSection.querySelector('input[name="target-form"][value="group"]');
+            if (given) given.checked = true;
+            if (target) target.checked = true;
+        }
         if (settingsState['verb-study-mode']) {
             const radio = UI.settingsSection.querySelector(`input[name="verb-study-mode"][value="${settingsState['verb-study-mode']}"]`);
             if (radio) radio.checked = true;
@@ -2772,16 +2925,8 @@ function loadSettings() {
             }
         }
 
-        // Initialize the study mode based on whatever tab is currently active
-        if (AppState.currentCategory === 'sentence') {
-            AppState.currentStudyMode = UI.settingsSection.querySelector('input[name="sentence-study-mode"]:checked')?.value || 'reading';
-        } else if (AppState.currentCategory === 'verb') {
-            AppState.currentStudyMode = UI.settingsSection.querySelector('input[name="verb-study-mode"]:checked')?.value || 'translation';
-        } else if (AppState.currentCategory === 'dev') {
-            AppState.currentStudyMode = 'reading';
-        } else if (isCourseCat()) {
-            AppState.currentStudyMode = UI.settingsSection.querySelector(`input[name="${AppState.currentCategory}-mode"]:checked`)?.value || 'kb1-reading-typed';
-        }
+        // Initialize the study mode based on whatever tab is currently active (every tab: round 30, B0)
+        AppState.currentStudyMode = tabStudyMode(AppState.currentCategory);
         
         if (settingsState['sentenceSubsetStart']) UI.sentenceSubsetStart.value = settingsState['sentenceSubsetStart'];
         if (settingsState['sentenceSubsetEnd']) UI.sentenceSubsetEnd.value = settingsState['sentenceSubsetEnd'];
@@ -3028,7 +3173,7 @@ UI.revealBtn.addEventListener('click', () => {
     // Prevent the reveal logic from firing if we are clicking "Back to Settings"
     if (UI.revealBtn.textContent === 'Back to Settings') return;
 
-    if ((AppState.currentStudyMode === 'flash' || AppState.currentStudyMode === 'listening') && UI.revealBtn.textContent === 'End Session') {
+    if (isFlashMode() && UI.revealBtn.textContent === 'End Session') {
         finishSession();
         return;
     }
@@ -3078,6 +3223,11 @@ UI.settingsSection.addEventListener('change', (e) => {
         }
         // Handle Verb Study Mode Radios
         if (e.target.name === 'verb-study-mode') {
+            AppState.currentStudyMode = e.target.value;
+            updateModeUI();
+        }
+        // Nouns Study Mode (round 30): word → reading or meaning → word
+        if (e.target.name === 'noun-study-mode') {
             AppState.currentStudyMode = e.target.value;
             updateModeUI();
         }
