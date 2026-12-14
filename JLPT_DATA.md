@@ -27,11 +27,11 @@ Because they are derived from CC BY-SA 4.0 data, `jlpt_words.json` and `jlpt_bey
 # Kanji cards (`kanji_info.json`)
 
 Used by Verbs, Adjectives and Nouns: after an answer, each kanji of the answer's kanji spelling shows a card on hover
-(meaning, kun'yomi, on'yomi and, when known, how it is read in that word). Built by `build_kanji_info.py` (build `2f16e85d8d`)
+(meaning, kun'yomi, on'yomi and, when known, how it is read in that word). Built by `build_kanji_info.py` (build `2f027bb433`)
 from public data only.
 
-- `kanji`: one card per kanji used by a Verbs, Adjectives or Nouns word (771 kanji): `[meaning, [on'yomi in hiragana], [kun'yomi such as た(べる)]]`.
-- `split`: how each word is read kanji by kanji (977 words, keyed by the word's kanji and kana): `[text, reading, on | kun | special | kana]`.
+- `kanji`: one card per kanji used by a Verbs, Adjectives or Nouns word (1312 kanji): `[meaning, [on'yomi in hiragana], [kun'yomi such as た(べる)]]`.
+- `split`: how each word is read kanji by kanji (2508 words, keyed by the word's kanji and kana): `[text, reading, on | kun | special | kana]`.
 
 ## Sources and licences
 - **Kanji Course data** (`course/`, see `course/COURSE_DATA.md`): the card meaning (Kanji Match meanings) and the taught readings. CC BY-SA 4.0.
@@ -46,7 +46,7 @@ from public data only.
   the word's kanji and kana exactly. A part of several kanji (今日 = きょう) is a reading of the whole word. When a one-kanji part
   matches no reading of its kanji (父 = とう in お父さん), that word gets no split: its cards show without the "In this word" line.
   A conjugated form reuses its dictionary form's split when it starts with the same kanji and readings (食べます = 食/た + べます).
-- **Kanji outside the JLPT kanji lists** (31, such as 嘘, 椅, 箸, 鍵): the meaning comes from the Kanji Match card
+- **Kanji outside the JLPT kanji lists** (84, such as 嘘, 椅, 箸, 鍵): the meaning comes from the Kanji Match card
   (`kanji_X.json`), else the first two KANJIDIC2 meanings; the readings are the ones the words use, else the first two on'yomi and
   two kun'yomi in KANJIDIC2. A few meanings that read badly are replaced by hand (`MEANING_OVERRIDES` in the script, such as
   噌 "noisy; used in 味噌 (miso)").
@@ -54,6 +54,51 @@ from public data only.
 ## Licence of this file
 Because it is derived from CC BY-SA 4.0 data, `kanji_info.json` is licensed **CC BY-SA 4.0** (share-alike: adaptations must use
 the same licence, with the credits above). This applies to the data file only, not to the app code.
+
+# Verbs, Adjectives and Nouns words (`data.json`, `vocab/`)
+
+Used by the Verbs, Adjectives and Nouns tabs. Built by `build_main_vocab.py` (build `b36455e615`) from public data only.
+
+- `data.json`: the N5 and N4 words (N5 113 / 85 / 422, N4 188 / 56 / 331 verbs / adjectives / nouns) and 89 extra words (below).
+- `vocab/N3.json`, `vocab/N2.json`, `vocab/N1.json`: the most common words of each harder level, at most 200 per tab
+  (N3 200 / 140 / 200; N2 200 / 141 / 200; N1 200 / 200 / 200).
+- Row fields: id, jlptLevel, type, subType, isException, meaning, base (kana, romaji, kanji) and, for verbs and adjectives,
+  forms (masu/te/ta/nai, or negative/past/pastNegative/te); alt lists other accepted readings.
+- Sizes: `data.json` 393,542 B (62,571 B gzip), `vocab/N3.json` 219,922 B (35,856 B gzip), `vocab/N2.json` 223,259 B (37,119 B gzip), `vocab/N1.json` 259,734 B (42,041 B gzip).
+
+## Sources and licences
+- **JLPT vocabulary lists** by Jonathan Waller, tanos.co.uk: which words, and the level (the easiest level a word is listed at). CC BY.
+  Their English column helps pick the dictionary sense, and it is the meaning shown for the list's する verbs ("to study").
+- **JMdict** (EDRDG): spelling, reading, part of speech (which tab, verb or adjective class), the meaning (glosses of the chosen
+  sense), "usually written in kana" and the common-word markers. CC BY-SA 4.0.
+- **wordfreq** 3.1.1 (Robyn Speer et al.): word frequency (Zipf), for the order of the N3–N1 words. Data CC BY-SA 4.0.
+
+Exact versions and sha256 of every input are listed below (`tanos.json`, `jmdict.json`, `jmdict_kana.json`, `zipf.json`, `zipf_kana.json`).
+
+## Rules
+- **Tab:** from the part of speech of the chosen sense: verbs, i-adjectives and na-adjectives, nouns (pronouns and numbers
+  included). Adverbs, expressions, conjunctions, interjections, particles, affixes, counters and pre-noun adjectivals are left
+  out. Nouns that can take する stay nouns; list rows marked する are verbs.
+- **Meaning:** the JMdict sense whose glosses best match the list's English (its first item first), up to 3 glosses and
+  60 characters; for the list's する verbs, the list's own English when it reads "to …". A few are set by hand
+  (`main_overrides.json`, each with a reason).
+- **One row per tab and dictionary entry:** the entry's other usual readings of the same spelling are accepted alternatives.
+  A spelling that belongs to two entries (辛い からい / つらい) gives two rows, each with its own reading and meaning.
+- **Forms:** made by rule from the verb or adjective class (godan, ichidan, する, 来る, 行く, ある, いい and the other special
+  classes). The rules reproduce the forms of the earlier hand-made file for every word the two share.
+- **Kana or kanji:** the word is shown in kana when the list writes it in kana and JMdict marks it "usually written using kana",
+  or by a hand override (such as 居る → いる).
+- **N3–N1:** at most 200 words per tab and level, the most frequent first (wordfreq Zipf). N5 and N4 are complete.
+- **Topic groups** of the N5–N4 nouns (people and family, food and drink, …) are Nihongo Lab's own grouping. N3–N1 nouns
+  have no topic group.
+- **Extra words, not from the JLPT lists** (89): the months (1月–12月), the days of the month (1日–31日), country and region
+  names, and a few very common words the lists miss (such as 顔, 父, 母), chosen by rule (5: in the JMdict common words,
+  Zipf ≥ 4.0) or by hand (1: おじいさん, whose list row is broken). They are made by rule (readings, with the irregular
+  ones by hand) or taken from JMdict; a country name JMdict lacks in the frozen files keeps its English name as the meaning.
+
+## Licence of these files
+Because they are derived from CC BY-SA 4.0 data, `data.json` and `vocab/*.json` are licensed **CC BY-SA 4.0** (share-alike:
+adaptations must use the same licence, with the credits above). This applies to the data files only, not to the app code.
 
 ---
 Source details (`jlpt_sources/SOURCES.md` at build time):
@@ -80,3 +125,8 @@ Frozen 2026-11-25 by freeze_jlpt_sources.py (Python 3.10.12).
 - `furigana.json` sha256 f1f3efded8ff5fbf91e4db077028eedc739818ed8b7009876c35d093fd99d312
 - `kanjidic.json` sha256 685349dbb00ab303a7c95dfedda58897ccbeb15368bdba136923e72679be3585
 - `zipf.json` sha256 052b6a34d1990e5266f4a5d8f438a020ca671bd51c2df30f156c6027e1d74001
+
+## Added later
+- `kanjidic_meanings.json` (2026-12-13, round 11; written by `freeze_kanjidic_meanings.py`, not by freeze_jlpt_sources.py): English meanings from the same KANJIDIC2 database (jamdict-data 1.5, `jamdict.db` sha256 871fb170e94088f1b6edbf7cf1646c1bf5dc487212846f42b1b6051024b3e7a0) for the kanji in `kanjidic.json`: 4763 kanji (of 4809; kanji with no English meaning are left out) · sha256 928d05a6f9fd1438ef6d45f1b2d27bc9363431f041d36f16e2bffac7fdf16bda
+- `jmdict_kana.json` (2026-12-14, round 25; written by `freeze_jmdict_kana.py`): the kana-only JMdict entries (no kanji spelling) whose reading a Tanos cell names, from the same `JMdict_e.gz` (sha256 e40b35352337812b1f0e6ee9429b57591e5b141f5ad7a54ae3335024c33e916c, checked), in `jmdict.json`'s row shape: 927 entries · sha256 b5a6c380250976cfc22eab99af9dd2759fd1a02353dec919ce9b2d12e7fa953d
+- `zipf_kana.json` (2026-12-14, round 25; written by `freeze_zipf_kana.py`, in a venv outside the project folders): wordfreq Zipf (2 decimals, `zipf_frequency(w, 'ja')`) of every reading in `jmdict_kana.json`, with the pinned versions above (wordfreq 3.1.1, mecab-python3 1.0.12, ipadic 1.0.0, regex 2026.9.29, msgpack 1.2.4, langcodes 3.5.1, ftfy 6.3.1): 1390 kana forms · sha256 6d5006dc3d66ab1b6fac0d55b3f15c8f5054bf1c1f0a549039a12bad893caff1
