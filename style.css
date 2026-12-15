@@ -992,3 +992,34 @@ input[type="range"]::-moz-range-thumb {
 .prompt-text .kb1-next-step .kb1-next-text, .prompt-text .kb1-next-step .kb1-next-pct { display: inline; font-size: 1rem; }
 .prompt-text .kb1-next-step .kb1-next-pct { color: var(--text-secondary); font-size: 0.85rem; }
 .kb1-next-step-btn { padding: 0.5rem 1rem; font-size: 0.95rem; }
+
+/* Vocab Size tab (package 10, round 33): vocab_test.js */
+.vs-panel { display: flex; flex-direction: column; gap: 0.6rem; }
+.vs-text { color: var(--text-secondary); font-size: 0.95rem; line-height: 1.5; }
+.vs-small { font-size: 0.8rem; }
+.vs-last { color: var(--text-primary); font-size: 0.95rem; min-height: 1.2rem; }
+.vs-panel > .btn { align-self: flex-start; }
+.vs-top { display: flex; align-items: center; justify-content: space-between; }
+.vs-progress { color: var(--text-secondary); font-size: 0.9rem; }
+.vs-quit { position: static; }
+.vs-word { font-size: 3rem; text-align: center; color: var(--text-primary); padding: 1rem 0 0.5rem; word-break: keep-all; }
+.vs-nudge { color: var(--text-secondary); font-size: 0.85rem; text-align: center; border: 1px dashed var(--border-color); border-radius: 8px; padding: 0.4rem 0.75rem; }
+.vs-choices { margin-top: 0.25rem; }
+.vs-dk { width: 100%; justify-content: center; gap: 0.6rem; }
+.vs-dk .choice-num { font-size: 0.8rem; opacity: 0.55; }
+.vs-headline { font-size: 1.5rem; font-weight: 600; color: var(--text-primary); }
+.vs-notes p { color: var(--text-secondary); font-size: 0.9rem; border-left: 3px solid var(--accent-color); padding-left: 0.6rem; margin: 0.25rem 0; }
+.vs-bars { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.5rem 0; }
+.vs-bar-row { display: grid; grid-template-columns: 9.5rem 1fr 3rem; align-items: center; gap: 0.6rem; font-size: 0.8rem; color: var(--text-secondary); }
+.vs-bar { display: block; height: 0.6rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 4px; overflow: hidden; }
+.vs-bar-fill { display: block; height: 100%; background: var(--accent-color); }
+.vs-bar-pct { text-align: right; }
+.vs-miss-wrap summary { cursor: pointer; color: var(--text-primary); font-size: 0.95rem; }
+.vs-miss { list-style: none; padding: 0.4rem 0 0; margin: 0; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; color: var(--text-secondary); }
+.vs-miss-word { color: var(--text-primary); font-size: 1.05rem; }
+.vs-miss-reading { margin-right: 0.4rem; }
+@media (max-width: 600px) {
+    .vs-word { font-size: 2.4rem; }
+    .vs-choices { grid-template-columns: 1fr; }
+    .vs-bar-row { grid-template-columns: 7.5rem 1fr 2.6rem; }
+}

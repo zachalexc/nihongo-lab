@@ -7,7 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Nihongo Lab</title>
-    <link rel="stylesheet" href="style.css?v=1.22">
+    <link rel="stylesheet" href="style.css?v=1.23">
     <link rel="manifest" href="manifest.webmanifest?v=1.0">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="theme-color" content="#121212">
@@ -173,6 +173,7 @@
                 <button type="button" class="tab-btn" data-tab="tab-sentences">Sentences</button>
                 <button type="button" class="tab-btn" data-tab="tab-jlpt">JLPT</button>
                 <button type="button" class="tab-btn" data-tab="tab-course">Kanji Course</button>
+                <button type="button" class="tab-btn" data-tab="tab-vocabsize">Vocab Size</button>
                 <button type="button" class="tab-btn hidden" data-tab="tab-dev">Dev</button>
                 <button type="button" class="tab-btn" data-tab="tab-kb1">Kanji Basic 1+2</button>
             </div>
@@ -697,6 +698,37 @@
                         <div class="checkbox-grid" id="master-list-course"></div>
                     </details>
                     <p class="kb1-footnote course-credits">Kanji readings: KANJIDIC2 · words and glosses: JMdict · furigana: JmdictFurigana (EDRDG and Doublevil, CC BY-SA 4.0) · JLPT levels: Jonathan Waller, tanos.co.uk (CC BY) · frequency: wordfreq (CC BY-SA 4.0) · course data CC BY-SA 4.0 · <a href="https://github.com/zachalexc/nihongo-lab/blob/main/course/COURSE_DATA.md" target="_blank" rel="noopener">sources and licence</a></p>
+                </div>
+            </div>
+
+            <div id="tab-vocabsize" class="hidden">
+                <div id="vs-intro" class="settings-group vs-panel">
+                    <h3>Vocab Size</h3>
+                    <p class="vs-text">About how many Japanese words do you know? 60 words, about 4 minutes.</p>
+                    <p class="vs-text">Pick the meaning, or Don't know. Don't guess: wrong answers count against you.</p>
+                    <p id="vs-last" class="vs-last"></p>
+                    <p id="vs-loading" class="vs-text hidden">Loading the word lists (about 320 KB the first time)…</p>
+                    <p id="vs-error" class="course-error"></p>
+                    <button type="button" id="vs-start" class="btn btn-primary btn-large">Start the test</button>
+                </div>
+                <div id="vs-test" class="settings-group vs-panel hidden">
+                    <div class="vs-top"><span id="vs-progress" class="vs-progress"></span><button type="button" id="vs-quit" class="close-btn vs-quit" title="Quit (no result is kept)">&times;</button></div>
+                    <div id="vs-word" class="vs-word" lang="ja"></div>
+                    <p id="vs-nudge" class="vs-nudge hidden"></p>
+                    <div id="vs-choices" class="choice-grid vs-choices"></div>
+                    <button type="button" id="vs-dk" class="btn btn-secondary vs-dk"><span class="choice-num">5</span> Don't know</button>
+                </div>
+                <div id="vs-result" class="settings-group vs-panel hidden">
+                    <h3>Vocab Size</h3>
+                    <p id="vs-headline" class="vs-headline"></p>
+                    <p id="vs-sub" class="vs-text"></p>
+                    <div id="vs-notes" class="vs-notes"></div>
+                    <div id="vs-bars" class="vs-bars"></div>
+                    <p id="vs-reference" class="vs-text vs-small"></p>
+                    <details id="vs-miss-wrap" class="vs-miss-wrap"><summary>Words to look at (<span id="vs-miss-count">0</span>)</summary><ul id="vs-miss" class="vs-miss"></ul></details>
+                    <p id="vs-prev" class="vs-last"></p>
+                    <button type="button" id="vs-again" class="btn btn-primary">Take the test again</button>
+                    <p class="vs-text vs-small">Words, readings and meanings: JLPT lists (tanos.co.uk, CC BY), JMdict (EDRDG, CC BY-SA 4.0), wordfreq. Results stay in this browser.</p>
                 </div>
             </div>
 
@@ -1269,6 +1301,7 @@
     <script src="cloud_firebase.js?v=1.0"></script>
     <script src="endless.js?v=2.9"></script>
     <script src="study_flow.js?v=1.0"></script>
-    <script src="app.js?v=1.27"></script>
+    <script src="vocab_test.js?v=1.0"></script>
+    <script src="app.js?v=1.28"></script>
 </body>
 </html>

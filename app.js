@@ -121,6 +121,7 @@ const UI = {
     tabDev: document.getElementById('tab-dev'),
     tabKb1: document.getElementById('tab-kb1'),
     tabCourse: document.getElementById('tab-course'),
+    tabVocabSize: document.getElementById('tab-vocabsize'),
     tabJlpt: document.getElementById('tab-jlpt'),
     choiceBtnsContainer: document.getElementById('choice-buttons-container'),
     kb1NoneBtn: document.getElementById('kb1-none-btn'),
@@ -185,6 +186,8 @@ function shuffleArray(array) {
 // Course tabs: the class section ('kb1', window.KB1) and the public Kanji Course ('course', window.Course,
 // round 9). Both run kb1_core.js on a bundle of the same shape.
 function isCourseCat(c = AppState.currentCategory) { return c === 'kb1' || c === 'course'; }
+// The Vocab Size tab (package 10, round 33): its own Start, test and result in #tab-vocabsize (vocab_test.js)
+function isVocabSizeCat(c = AppState.currentCategory) { return c === 'vocabsize'; }
 function activeCourse(c = AppState.currentCategory) {
     return c === 'kb1' ? (window.KB1 || null) : c === 'course' ? (window.Course || null) : null;
 }
@@ -209,6 +212,7 @@ function tabStudyMode(category) {
     if (category === 'dev') return 'reading';
     if (isCourseCat(category)) return radio(`${category}-mode`) || 'kb1-reading-typed';
     if (category === 'jlpt') return 'jlpt-endless';
+    if (category === 'vocabsize') return 'vocab-size';
     return AppState.currentStudyMode;
 }
 function isFlashMode() {
@@ -282,7 +286,7 @@ function switchTab(category) {
     // Sync the study mode with the newly selected tab (every tab sets its own: round 30, B0)
     AppState.currentStudyMode = tabStudyMode(category);
 
-    const targetId = (category === 'dev' || isCourseCat(category) || category === 'jlpt') ? `tab-${category}` : `tab-${category}s`;
+    const targetId = (category === 'dev' || isCourseCat(category) || category === 'jlpt' || isVocabSizeCat(category)) ? `tab-${category}` : `tab-${category}s`;
 
     // Update active class on the tab buttons
     UI.tabBtns.forEach(btn => {
@@ -290,15 +294,21 @@ function switchTab(category) {
     });
 
     // Toggle visibility of content wrappers
-    [UI.tabVerbs, UI.tabAdjectives, UI.tabNouns, UI.tabSentences, UI.tabJlpt, UI.tabDev, UI.tabKb1, UI.tabCourse].forEach(panel => {
+    [UI.tabVerbs, UI.tabAdjectives, UI.tabNouns, UI.tabSentences, UI.tabJlpt, UI.tabDev, UI.tabKb1, UI.tabCourse, UI.tabVocabSize].forEach(panel => {
         if (panel) panel.classList.toggle('hidden', panel.id !== targetId);
     });
 
     // Toggle visibility of specific settings groups for Sentences, Dev and 漢字基礎１ tabs
-    const hideCommonGroups = category === 'sentence' || category === 'dev' || isCourseCat(category) || category === 'jlpt';
+    const vocabSize = isVocabSizeCat(category);
+    const hideCommonGroups = category === 'sentence' || category === 'dev' || isCourseCat(category) || category === 'jlpt' || vocabSize;
     [UI.jlptSettingsGroup, UI.subsetSettingsGroup, UI.audioSettingsGroup, UI.kanjiSettingsGroup, UI.answerSettingsGroup].forEach(group => {
         if (group) group.classList.toggle('hidden', hideCommonGroups);
     });
+    // Vocab Size has its own Start inside the panel: the shared Start, estimator and SRS settings are hidden there
+    [UI.startBtn, UI.estimatorText, document.getElementById('srs-settings-group')].forEach(el => {
+        if (el) el.classList.toggle('hidden', vocabSize);
+    });
+    if (vocabSize && window.VocabTest) window.VocabTest.open();
     // Class questions read the answer aloud like the vocabulary tabs, so keep the audio options there
     if (isCourseCat(category) && UI.audioSettingsGroup) UI.audioSettingsGroup.classList.remove('hidden');
     // Endless: the shared controls move into the visible tab; the JLPT word list loads the first time its tab is shown
@@ -380,7 +390,7 @@ function renderMasterLists() {
 // row is ticked (before a session starts). A level that fails is skipped this session and tried again at the next Start.
 // VOCAB_V = the shared build of the four files (the first 10 hex of the sha256 of their bytes; checked by test_main_vocab.py
 // and test_main.py). sw.js keeps vocab/N*.json cache-first per ?v= (DATA_PATH) and precaches data.json?v=<VOCAB_V>.
-const VOCAB_V = '0aa72cee04';
+const VOCAB_V = 'a3ab7eba6b';
 const VOCAB_LAZY = ['N3', 'N2', 'N1'];
 const vocabLevels = { loaded: new Set(), loading: new Map(), failed: new Set() };
 
@@ -508,7 +518,7 @@ function renderSubsetCheckboxes() {
     if (!AppState.omniDatabase) return;
 
     // Handle Sentences, Dev and 漢字基礎１ category transition
-    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || isCourseCat() || AppState.currentCategory === 'jlpt') {
+    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || isCourseCat() || AppState.currentCategory === 'jlpt' || isVocabSizeCat()) {
         // UI is now handled statically by the number inputs in HTML
         return;
     }
@@ -581,7 +591,7 @@ function renderSubsetCheckboxes() {
 function getFilteredAndChunkedVocab() {
     if (!AppState.omniDatabase) return [];
 
-    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || isCourseCat() || AppState.currentCategory === 'jlpt') {
+    if (AppState.currentCategory === 'sentence' || AppState.currentCategory === 'dev' || isCourseCat() || AppState.currentCategory === 'jlpt' || isVocabSizeCat()) {
         return [];
     }
 
@@ -630,6 +640,7 @@ function getFilteredAndChunkedVocab() {
 
 function updateLiveEstimator() {
     UI.startBtn.disabled = false;
+    if (isVocabSizeCat()) return;          // Vocab Size: no shared Start (vocab_test.js)
     // --- JLPT (Endless over the public JLPT words): Start waits for the word list and a ticked level ---
     if (AppState.currentCategory === 'jlpt') {
         const e = window.Endless ? window.Endless.jlptEstimate() : { html: 'Loading the word list…', canStart: false };
@@ -883,6 +894,7 @@ function buildNounReadingQuestions(words, shared) {
 // Parses settings, filters omniDatabase, and builds the study queue.
 
 function initializeSession(opts) {
+    if (isVocabSizeCat()) return;          // Vocab Size runs its own test (vocab_test.js)
     // Verbs / Adjectives / Nouns: load the ticked N3–N1 levels first (a level that failed is tried again at each Start)
     if (['verb', 'adjective', 'noun'].includes(AppState.currentCategory) && !(opts && opts.vocabReady)) {
         vocabLevels.failed.clear();
@@ -1908,7 +1920,7 @@ function mainAnswerTail(q) {
 // {kanji: {字: [meaning, [on...], [kun "た(べる)"...]]}, split: {"kanji\tkana": [[text, reading, on|kun|special|kana]...]}}.
 // Loaded once, in the background, when a typed Verbs / Adjectives / Nouns session starts; a failure means no cards
 // (the next session tries again). sw.js keeps it cache-first per ?v= (DATA_PATH). KANJI_INFO_V = the file's build.
-const KANJI_INFO_V = '5f7b8a982d';
+const KANJI_INFO_V = 'aa4dd1e762';
 let kanjiInfo = null, kanjiInfoLoading = null;
 function ensureKanjiInfo() {
     if (kanjiInfo) return Promise.resolve(kanjiInfo);
@@ -3342,7 +3354,7 @@ UI.settingsSection.addEventListener('change', (e) => {
 UI.tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
         const tabKey = btn.dataset.tab.replace('tab-', '');
-        const category = (tabKey === 'dev' || isCourseCat(tabKey) || tabKey === 'jlpt') ? tabKey : tabKey.slice(0, -1);
+        const category = (tabKey === 'dev' || isCourseCat(tabKey) || tabKey === 'jlpt' || isVocabSizeCat(tabKey)) ? tabKey : tabKey.slice(0, -1);
         switchTab(category);
     });
 });

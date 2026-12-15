@@ -8,6 +8,7 @@
 // - The Firebase SDK (vendor/firebase/) is not precached: it is cached on first use (signed-in users only).
 // - Kanji Course data (course/): meta.json is fetched network-first and always revalidated (no-cache); course/index.json and the
 //   level files course/N*.json are DATA_PATH files (cache first per ?v=, kept in DATA_CACHE), never precached.
+// - Vocab Size (package 10): vocab_test.json?v=<build> is a DATA_PATH file (cache first per ?v=); vocab_test.js is precached.
 // - Kanji cards for Verbs/Adjectives/Nouns (kanji_info.json?v=<build>, package 9): a DATA_PATH file too (cache first per ?v=,
 //   kept in DATA_CACHE), never precached; it works offline after the first typed Verbs/Adjectives/Nouns session online.
 // - Verbs/Adjectives/Nouns words (package 7): data.json?v=<VOCAB_V> (N5–N4) is precached; the N3–N1 files vocab/N3.json,
@@ -19,14 +20,14 @@
 // Bump CACHE_VERSION whenever a precached file's ?v= changes (test_srs.js checks the list against index.html).
 'use strict';
 
-const CACHE_VERSION = 25;
+const CACHE_VERSION = 26;
 const CACHE = 'nl-shell-' + CACHE_VERSION;
 const DATA_CACHE = 'nl-data';
-const DATA_PATH = /\/(jlpt_(words|beyond)|kanji_info|course\/(index|N[1-5])|vocab\/N[1-3])\.json$/;
+const DATA_PATH = /\/(jlpt_(words|beyond)|kanji_info|vocab_test|course\/(index|N[1-5])|vocab\/N[1-3])\.json$/;
 const PRECACHE = [
     './',
     'index.html',
-    'style.css?v=1.22',
+    'style.css?v=1.23',
     'vendor/wanakana.min.js?v=5.3.1',
     'kb1_core.js?v=1.17',
     'kb1.js?v=1.15',
@@ -39,12 +40,13 @@ const PRECACHE = [
     'cloud_firebase.js?v=1.0',
     'endless.js?v=2.9',
     'study_flow.js?v=1.0',
-    'app.js?v=1.27',
+    'vocab_test.js?v=1.0',
+    'app.js?v=1.28',
     'manifest.webmanifest?v=1.0',
     'icons/icon-192.png',
     'icons/icon-512.png',
     'icons/apple-touch-icon.png',
-    'data.json?v=0aa72cee04',
+    'data.json?v=a3ab7eba6b',
     'sentence_data.json',
     'kb1.enc',
     'sentences_dev.enc',
