@@ -27,11 +27,11 @@ Because they are derived from CC BY-SA 4.0 data, `jlpt_words.json` and `jlpt_bey
 # Kanji cards (`kanji_info.json`)
 
 Used by Verbs, Adjectives and Nouns: after an answer, each kanji of the answer's kanji spelling shows a card on hover
-(meaning, kun'yomi, on'yomi and, when known, how it is read in that word). Built by `build_kanji_info.py` (build `5f7b8a982d`)
+(meaning, kun'yomi, on'yomi and, when known, how it is read in that word). Built by `build_kanji_info.py` (build `aa4dd1e762`)
 from public data only.
 
 - `kanji`: one card per kanji used by a Verbs, Adjectives or Nouns word (1331 kanji): `[meaning, [on'yomi in hiragana], [kun'yomi such as た(べる)]]`.
-- `split`: how each word is read kanji by kanji (2575 words, keyed by the word's kanji and kana): `[text, reading, on | kun | special | kana]`.
+- `split`: how each word is read kanji by kanji (2574 words, keyed by the word's kanji and kana): `[text, reading, on | kun | special | kana]`.
 
 ## Sources and licences
 - **Kanji Course data** (`course/`, see `course/COURSE_DATA.md`): the card meaning (Kanji Match meanings) and the taught readings. CC BY-SA 4.0.
@@ -57,14 +57,14 @@ the same licence, with the credits above). This applies to the data file only, n
 
 # Verbs, Adjectives and Nouns words (`data.json`, `vocab/`)
 
-Used by the Verbs, Adjectives and Nouns tabs. Built by `build_main_vocab.py` (build `0aa72cee04`) from public data only.
+Used by the Verbs, Adjectives and Nouns tabs. Built by `build_main_vocab.py` (build `a3ab7eba6b`) from public data only.
 
 - `data.json`: the N5 and N4 words (N5 113 / 85 / 422, N4 188 / 56 / 331 verbs / adjectives / nouns) and 89 extra words (below).
 - `vocab/N3.json`, `vocab/N2.json`, `vocab/N1.json`: the most common words of each harder level, at most 210 per tab
   (N3 210 / 141 / 210; N2 210 / 141 / 210; N1 210 / 210 / 210).
 - Row fields: id, jlptLevel, type, subType, isException, meaning, base (kana, romaji, kanji) and, for verbs and adjectives,
   forms (masu/te/ta/nai, or negative/past/pastNegative/te); alt lists other accepted readings.
-- Sizes: `data.json` 393,542 B (62,571 B gzip), `vocab/N3.json` 227,367 B (37,059 B gzip), `vocab/N2.json` 230,497 B (38,322 B gzip), `vocab/N1.json` 272,719 B (44,107 B gzip).
+- Sizes: `data.json` 393,542 B (62,571 B gzip), `vocab/N3.json` 227,354 B (37,059 B gzip), `vocab/N2.json` 230,497 B (38,322 B gzip), `vocab/N1.json` 272,733 B (44,107 B gzip).
 
 ## Sources and licences
 - **JLPT vocabulary lists** by Jonathan Waller, tanos.co.uk: which words, and the level (the easiest level a word is listed at). CC BY.
@@ -99,6 +99,25 @@ Exact versions and sha256 of every input are listed below (`tanos.json`, `jmdict
 ## Licence of these files
 Because they are derived from CC BY-SA 4.0 data, `data.json` and `vocab/*.json` are licensed **CC BY-SA 4.0** (share-alike:
 adaptations must use the same licence, with the credits above). This applies to the data files only, not to the app code.
+
+# Vocab Size test (`vocab_test.json`)
+
+Used by the Vocab Size tab: a 60-word test (6 words from each of 10 frequency bands; pick the meaning from four, or Don't know)
+that estimates how many of the words in `jlpt_words.json` and `jlpt_beyond.json` you know. The words, readings, meanings and
+frequencies come from those two files (above). Built by `build_vocab_test.py` (build `b7ccbdb1e4`) from public data only.
+
+- `words`, `beyond`: one character per row of `jlpt_words.json` and `jlpt_beyond.json`, in file order: `n` noun, `v` verb,
+  `a` adjective, `d` adverb, `x` not used (159 rows: grammar-like words such as particles, suffixes and counters,
+  expression-only entries, proper nouns, rows with no meaning, repeated rows). 10,443 words are used.
+- `words_v`, `beyond_v`: the versions of the two word files this was built for. If they differ, the app guesses the kind from
+  the meaning instead.
+
+## Sources and licences
+- **JMdict** (EDRDG): the part of speech of each word's first sense. CC BY-SA 4.0.
+
+## Licence of this file
+Because it is derived from CC BY-SA 4.0 data, `vocab_test.json` is licensed **CC BY-SA 4.0** (share-alike: adaptations must use
+the same licence, with the credits above). This applies to the data file only, not to the app code.
 
 ---
 Source details (`jlpt_sources/SOURCES.md` at build time):
