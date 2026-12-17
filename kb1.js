@@ -111,7 +111,7 @@ function CourseTab(cfg) {
             steps,
             includeExtra: !!($(`${P}-include-extra`) && $(`${P}-include-extra`).checked),
             requireOkurigana: !!($(`${P}-okurigana`) && $(`${P}-okurigana`).checked),
-            furigana: !$(`${P}-furigana`) || $(`${P}-furigana`).checked,     // over kanji that aren't class kanji
+            furigana: furiganaOn(),     // over kanji that aren't class kanji
             exclude: new Set(ctx.knownIds()),
             kanjiTypes,
             examTypes,
@@ -120,6 +120,12 @@ function CourseTab(cfg) {
             ...(cfg.floorStep !== undefined ? { floorStep: cfg.floorStep } : {}),
             ...(cfg.wording ? { wording: cfg.wording } : {}),
         };
+    }
+
+    // The tab's furigana tick-box; the public course also follows the shared "Show furigana" setting
+    // (cfg.furiganaAllowed, package 11). The class tab has no cfg.furiganaAllowed: its own tick-box only.
+    function furiganaOn() {
+        return (!cfg.furiganaAllowed || cfg.furiganaAllowed()) && (!$(`${P}-furigana`) || $(`${P}-furigana`).checked);
     }
 
     function mode() {
@@ -200,7 +206,7 @@ function CourseTab(cfg) {
             exclude: new Set(),
         };
         return { words: KB1Core.selectWords(data, opts), kanjiAll: data.vocabulary.filter(w => w.type === 'kanji'),
-                 steps, furigana: !$(`${P}-furigana`) || $(`${P}-furigana`).checked };
+                 steps, furigana: furiganaOn() };
     }
 
     // ---- public course (cfg.public): no password, data loaded in two steps ----
@@ -231,7 +237,7 @@ function CourseTab(cfg) {
         const msg = $(`${P}-loading-msg`), err = $(`${P}-error-msg`);
         if (msg) msg.textContent = T.loading;
         if (err) err.textContent = '';
-        pub.opening = cfg.loadMeta().then(({ meta, index }) => {
+        pub.opening = loadMetaOnce().then(({ meta, index }) => {
             if (!meta || !Array.isArray(meta.units) || !meta.levels || !meta.course) throw new Error('Unexpected course data');
             pub.meta = meta; pub.index = index || {};
             if (meta.course) cfg.wording = Object.assign({}, cfg.wording, {
@@ -253,6 +259,22 @@ function CourseTab(cfg) {
             return false;
         });
         return pub.opening;
+    }
+
+    // meta + index, fetched once and shared by open() and indexCards() (forgotten on a failure, so a retry fetches again)
+    let metaLoad = null;
+    function loadMetaOnce() {
+        if (!metaLoad) {
+            const p = cfg.loadMeta();
+            metaLoad = p;
+            p.catch(() => { if (metaLoad === p) metaLoad = null; });
+        }
+        return metaLoad;
+    }
+    // Public course only (package 11): the course kanji index for the JLPT tab's hover cards. No UI side effects:
+    // it renders nothing, saves nothing and leaves pub.meta to open(). Resolves to null on a failure.
+    function indexCards() {
+        return loadMetaOnce().then(({ index }) => index || {}, () => null);
     }
 
     // The levels with a data file, easiest first; their Units from meta.units.
@@ -394,7 +416,7 @@ function CourseTab(cfg) {
 
     const wording = () => cfg.wording;
     return { init, isUnlocked, findWord, kanjiByChar, furiKanjiByChar, kanjiExtra, estimateHtml, source, endlessSource, mode, options,
-             wording, prefix: P, readingsNext, ...(cfg.public ? { open, prepare, ready, unitLabels } : {}) };
+             wording, prefix: P, readingsNext, ...(cfg.public ? { open, prepare, ready, unitLabels, indexCards } : {}) };
 }
 
 // ---- the class tab (Kanji Basic 1+2): encrypted bundle, class wording ----
@@ -443,6 +465,8 @@ window.COURSE_CONFIG = {
     public: true,
     floorStep: 0,
     defaultUnits: ['N5:1'],
+    // the shared "Show furigana (JLPT and Kanji Course)" setting (app.js; package 11): off = no furigana here either
+    furiganaAllowed: () => { const el = document.getElementById('furigana-show'); return !el || el.checked; },
     wording: { notOnList: 'dictionary', noWord: 'no course word uses this reading', notIn: 'Not in the course yet' },
     loadMeta: async () => {
         const meta = await courseFetchJson('course/meta.json', { cache: 'no-cache' });

@@ -5,8 +5,12 @@
 // - the class tab ('kb'): srs_content_kb.js turns the class words from the decrypted kb1 bundle
 //   (KB1.endlessSource()) into items; they stay in memory;
 // - the public JLPT tab ('jlpt', phase 4): srs_content_jlpt.js loads the JLPT word lists lazily. A JLPT
-//   session never calls KB1 or KB1Core: no prompt furigana, no kanji hover cards (the reading line after
-//   an answer shows the item's own furigana split).
+//   session never calls KB1 and loads no class data. Package 11 (round 36): the answer line after every graded
+//   answer carries kanji hover cards (KB1Core.wordHoverHtml over public cards from app.js: course/index.json, then
+//   kanji_info.json); the prompt gets furigana only over kanji outside the Kanji Course's kanji (rule G), never over
+//   every kanji of the word, and none at all when "Show furigana" is off.
+// Evidence from outside Endless (recordExternal): first typed word → reading answers in the class tab and, with
+//   { origin: 'course' }, in the public Kanji Course (log entries f: 'x', course ones also o: 'c').
 // The shared controls (Export/Import/Reset, cloud sync, notes, tips) are one block, moved into the visible
 // tab by attachShared().
 // Several readings of one spelling (round 12): siblings in the pool (SrsCore.siblings). On a Hinted item the prompt
@@ -20,7 +24,7 @@ window.Endless = (function () {
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const isKanji = c => /[㐀-䶿一-鿿豈-﫿々]/.test(c);
 
-    let ctx = null;          // from app.js: settingsSection, updateLiveEstimator, flashElementColor
+    let ctx = null;          // from app.js: settingsSection, updateLiveEstimator, flashElementColor, furiganaShow, jlptKanjiCards
     let store = null, storeReady = null;
     let meta = null, states = {}, log = [];
     const logKeep = () => (store && store.backend && store.backend.logKeep) || Store.LOG_KEEP_LS;   // the store's own limit
@@ -146,15 +150,27 @@ window.Endless = (function () {
     // ---------------------------------------------------------------- evidence from the class modes
     // A first typed word → reading answer in a class mode (app.js gradeClassQuestion). Fire-and-forget:
     // never awaited by the caller, never throws, never changes the class flow.
-    function recordExternal(word, correct, now) {
+    // opts.origin 'course' (package 11): a public Kanji Course answer; words with no jlptLevel are skipped and the
+    // log entry adds o: 'c'. Without opts the class path is unchanged.
+    function recordExternal(word, correct, now, opts) {
         try {
             if (storeFailed || !word || !word.base || !Content.hasKanji(word.base.kanji)) return;
+            const course = !!(opts && opts.origin === 'course');
+            if (course && !word.jlptLevel) return;
             const ev = { key: Content.keyOf(word.base.kanji, word.base.kana), correct: !!correct, now: now || Date.now() };
+            if (course) ev.o = 'c';
             if (!meta || !store) { externalQueue.push(ev); return; }
             writeExternal(ev).catch(e => console.warn('Endless: external save failed', e));
         } catch (e) { console.warn('Endless: recordExternal failed', e); }
     }
     async function writeExternal(ev) {
+        // the Endless answer that can still be undone (or marked a typo) is on this key: evidence must not be
+        // overwritten by its Undo, so that answer can't be undone any more
+        if (last && last.pick && last.pick.item && last.pick.item.key === ev.key) {
+            last = null;
+            $('endless-undo-btn').classList.add('hidden');
+            $('endless-typo-btn').classList.add('hidden');
+        }
         const r = Core.applyExternal(states[ev.key] || null, ev.correct, ev.now);
         if (!r) return;
         states[ev.key] = r.state;
@@ -162,6 +178,7 @@ window.Endless = (function () {
         Object.assign(meta, patch);
         const entry = { k: ev.key, t: ev.now, c: ev.correct ? Core.CLS.CLEAN : Core.CLS.WRONG, r: null,
                         d: Core.localDay(ev.now), g: r.grade, R: Math.round(r.R * 1e4) / 1e4, f: 'x' };
+        if (ev.o) entry.o = ev.o;                                      // 'c': from the Kanji Course
         log.push(entry); while (log.length > logKeep()) log.shift();
         await store.saveAnswer({ key: ev.key, state: r.state, logEntry: entry, metaPatch: patch });
         cloud.answersSinceSync++;
@@ -222,7 +239,10 @@ window.Endless = (function () {
         if (kind === 'kb') {
             hoverMap = KB1Core.classKanji(src.kanjiAll, src.steps);  // same Steps as the pool
             classKanji = src.furigana === false ? null : hoverMap;
-        } else { hoverMap = new Map(); classKanji = null; }        // JLPT: no class data at all
+        } else {                                                      // JLPT: no class data at all
+            hoverMap = new Map(); classKanji = null;
+            jlptCards();                                              // the public kanji cards load in the background
+        }
         if (!meta.persistAsked && navigator.storage && navigator.storage.persist) {
             meta.persistAsked = true;
             store.saveMeta({ persistAsked: true });
@@ -247,7 +267,7 @@ window.Endless = (function () {
         pick = Core.pickNext(items, states, sess, now);
         if (!pick) { endSession(); return; }
         const it = pick.item;
-        const word = srcKind === 'kb' ? KB1Core.wordRubyHtml(it.src, classKanji) : esc(it.text);   // JLPT: the spelling only
+        const word = srcKind === 'kb' ? KB1Core.wordRubyHtml(it.src, classKanji) : jlptPromptHtml(it);   // JLPT: rule G furigana
         const sib = sibMap.get(it.key) || null;
         pick.sib = sib; pick.gi = Core.withSiblings(it, sib);           // the item as graded (accepted readings)
         promptA = 0;
@@ -425,6 +445,63 @@ window.Endless = (function () {
         hint('Undone — it\'ll come back in a few words');
     }
 
+    // ---------------------------------------------------------------- JLPT: kanji cards and furigana (package 11)
+    // { map: kanji -> class-shaped card, course: Set of the Kanji Course's kanji, split: kanji_info typed splits },
+    // or null until app.js has loaded them (the first call starts the load)
+    const jlptCards = () => (ctx && ctx.jlptKanjiCards ? ctx.jlptKanjiCards() : null);
+    const furiganaOn = () => !ctx || !ctx.furiganaShow || ctx.furiganaShow();
+
+    // Rule G: furigana only over single-kanji parts whose kanji is outside the Kanji Course, and none when that would
+    // cover every kanji part of the word. Nothing before the cards have loaded, nor with "Show furigana" off.
+    function jlptPromptHtml(it) {
+        const cards = jlptCards();
+        if (!furiganaOn() || !cards || !it.split || !it.split.length) return esc(it.text);
+        const kanjiParts = it.split.filter(([t, rt]) => rt && Array.from(t).some(isKanji));
+        const furi = kanjiParts.filter(([t]) => Array.from(t).length === 1 && t !== '々' && !cards.course.has(t));
+        if (!furi.length || furi.length === kanjiParts.length) return esc(it.text);
+        return it.split.map(p => (furi.includes(p) ? `<ruby>${esc(p[0])}<rt>${esc(p[1])}</rt></ruby>` : esc(p[0]))).join('');
+    }
+
+    // The part's kind for the card's "In this word" line: on / kun by the card's readings (with rendaku, っ and an
+    // okurigana prefix: 落す 落 = おと of お(とす)); several characters or a reading not on the card -> special;
+    // no card -> the neutral 'reading'.
+    const DAK = 'かがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどはばひびふぶへべほぼ';
+    function variants(r) {
+        const o = new Set([r]);
+        const i = DAK.indexOf(r[0]);
+        if (i >= 0 && i % 2 === 0) o.add(DAK[i + 1] + r.slice(1));
+        const h = 'はひふへほ'.indexOf(r[0]);
+        if (h >= 0) o.add('ぱぴぷぺぽ'[h] + r.slice(1));
+        for (const x of [...o]) if ('つちくき'.includes(x[x.length - 1])) o.add(x.slice(0, -1) + 'っ');
+        return o;
+    }
+    function partKind(t, rt, map) {
+        const chars = Array.from(t);
+        if (!chars.some(isKanji)) return 'kana';
+        if (chars.length > 1) return 'special';
+        const k = map.get(t);
+        if (!k) return 'reading';
+        const r = Core.toHiragana(rt);
+        if (k.kb1.on_readings.some(([o]) => variants(Core.toHiragana(o)).has(r))) return 'on';
+        for (const kun of k.kb1.kun_readings) {
+            const full = kun.stem + kun.okurigana, stem = kun.stem;
+            if (variants(stem).has(r) || (r.length > stem.length && full.startsWith(r)) ||
+                [...variants(full)].some(f => f.startsWith(r) && r.startsWith(stem))) return 'kun';
+        }
+        return 'special';
+    }
+    // The answer line's word with a hover card on each kanji (PC; the CSS hides the cards on touch screens).
+    // Before the cards have loaded: the furigana split (or the plain spelling with "Show furigana" off).
+    function jlptAnswerWordHtml(it) {
+        const cards = jlptCards(), furi = furiganaOn();
+        if (!cards) return furi ? readingHtml(it) : `<span lang="ja">${esc(it.text)}</span>`;
+        const typed = cards.split[`${it.text}\t${it.reading}`];
+        const split = typed || (it.split || []).map(([t, rt]) => [t, rt || t, rt ? partKind(t, rt, cards.map) : 'kana']);
+        const w = { base: { kanji: it.text, kana: it.reading }, kb1: { split } };
+        return `<span class="main-hover" lang="ja">${KB1Core.wordHoverHtml(w, cards.map, furi,
+            { furiKanji: new Map(), wording: { notIn: 'No card for this kanji yet' } })}</span>`;
+    }
+
     // The reading over the word, part by part (furigana split); falls back to "word (reading)".
     function readingHtml(it) {
         const parts = it.split && it.split.length ? it.split : null;
@@ -452,9 +529,11 @@ window.Endless = (function () {
         if (r.mastered) head += ' · 🎓 mastered';
         $('endless-feedback').innerHTML =
             `<div class="kb1-feedback endless-class endless-${res.cls}">${head}</div>` + yours +
-            `<div class="kb1-answer endless-answer">${readingHtml(it)} <span class="endless-eq">=</span> <span lang="ja">${esc(it.reading)}</span>${alt} · ${esc(it.gloss)}</div>` +
+            `<div class="kb1-answer endless-answer">${srcKind === 'jlpt' ? jlptAnswerWordHtml(it) : readingHtml(it)} <span class="endless-eq">=</span> <span lang="ja">${esc(it.reading)}</span>${alt} · ${esc(it.gloss)}</div>` +
             also +
             (conf ? `<div class="endless-conf">That's the reading of <span lang="ja">${esc(conf.text)}</span> (<span lang="ja">${esc(conf.reading)}</span>).</div>` : '');
+        if (srcKind === 'jlpt' && $('endless-feedback').querySelector('.endless-answer .kb1-kh'))
+            $('endless-feedback').insertAdjacentHTML('beforeend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
         if (!ok && res.cls !== 'U' && srcKind === 'kb') {
             // the kanji hover cards (as in the class word → reading mode), same Steps as the furigana
             const w = $('endless-prompt').querySelector('.kb1-word');

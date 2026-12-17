@@ -309,6 +309,9 @@ function switchTab(category) {
         if (el) el.classList.toggle('hidden', vocabSize);
     });
     if (vocabSize && window.VocabTest) window.VocabTest.open();
+    // "Show furigana" (package 11) applies to the JLPT and Kanji Course tabs only
+    const furiGroup = document.getElementById('furigana-settings-group');
+    if (furiGroup) furiGroup.classList.toggle('hidden', !(category === 'jlpt' || category === 'course'));
     // Class questions read the answer aloud like the vocabulary tabs, so keep the audio options there
     if (isCourseCat(category) && UI.audioSettingsGroup) UI.audioSettingsGroup.classList.remove('hidden');
     // Endless: the shared controls move into the visible tab; the JLPT word list loads the first time its tab is shown
@@ -1370,6 +1373,9 @@ async function loadNextQuestion() {
         } else {
             // Standard text prompt for fresh or Step 1/2 cards
             UI.promptText.innerHTML = currentQuestion.promptText;
+            // Kanji Course word → reading: remember whether this prompt carried furigana (no Endless evidence then)
+            if (AppState.currentCategory === 'course' && currentQuestion.qtype === 'reading-typed')
+                currentQuestion.furiganaShown = /<ruby[\s>]/.test(currentQuestion.promptText || '');
         }
 
         if (!isGroupActive) {
@@ -1621,6 +1627,16 @@ function gradeClassQuestion(question, submittedAnswer) {
     // multiple choice or the exam). Fire-and-forget: the class flow never waits on it.
     if (question.qtype === 'reading-typed' && !question.step && window.Endless && window.KB1 && AppState.currentCategory === 'kb1') {
         try { window.Endless.recordExternal(window.KB1.findWord(question.wordId), result.correct, Date.now()); } catch (e) { /* never blocks */ }
+    }
+    // Kanji Course (package 11): the same first typed answers count in the JLPT tab's Endless, except when the prompt
+    // showed furigana (flag set when it was shown) or when the answer was right but not the word's own reading
+    if (question.qtype === 'reading-typed' && !question.step && window.Endless && window.Course && AppState.currentCategory === 'course'
+        && !question.furiganaShown) {
+        try {
+            const w = window.Course.findWord(question.wordId);
+            const own = w && submittedAnswer != null && String(submittedAnswer).trim() === w.base.kana;
+            if (w && (!result.correct || own)) window.Endless.recordExternal(w, result.correct, Date.now(), { origin: 'course' });
+        } catch (e) { /* never blocks */ }
     }
     const target = question.choices ? UI.choiceBtnsContainer : UI.answerInput;
     flashElementColor(target, result.correct ? 'var(--success-color)' : 'var(--error-color)');
@@ -1930,22 +1946,60 @@ function ensureKanjiInfo() {
             .then(d => {
                 // the class-shaped kanji entries KB1Core.kanjiTipHtml reads (meaning, kb1.on_readings, kb1.kun_readings)
                 const map = new Map();
-                for (const [c, [meaning, on, kun]] of Object.entries(d.kanji || {})) {
-                    map.set(c, { id: `ki-${c}`, type: 'kanji', meaning, base: { kanji: c, kana: '' }, kb1: {
-                        on_readings: on.map(r => [r, []]),
-                        kun_readings: kun.map(text => {
-                            const i = text.indexOf('('), stem = i < 0 ? text : text.slice(0, i);
-                            const okurigana = i < 0 ? '' : text.slice(i + 1).replace(/\)$/, '');
-                            return { text, stem, okurigana, kana: stem + okurigana, variants: [] };
-                        }),
-                        special_readings: [] } });
-                }
+                for (const [c, [meaning, on, kun]] of Object.entries(d.kanji || {})) map.set(c, kanjiCard(c, meaning, on, kun));
                 kanjiInfo = { map, split: d.split || {} };
                 return kanjiInfo;
             })
             .catch(() => { kanjiInfoLoading = null; return null; });
     }
     return kanjiInfoLoading;
+}
+
+// A class-shaped kanji entry for the hover cards (meaning, on'yomi in hiragana, kun'yomi as "た(べる)")
+function kanjiCard(c, meaning, on, kun) {
+    return { id: `ki-${c}`, type: 'kanji', meaning, base: { kanji: c, kana: '' }, kb1: {
+        on_readings: on.map(r => [r, []]),
+        kun_readings: kun.map(text => {
+            const i = text.indexOf('('), stem = i < 0 ? text : text.slice(0, i);
+            const okurigana = i < 0 ? '' : text.slice(i + 1).replace(/\)$/, '');
+            return { text, stem, okurigana, kana: stem + okurigana, variants: [] };
+        }),
+        special_readings: [] } };
+}
+
+// JLPT Endless (package 11): the kanji cards for its answer line and the Kanji Course's kanji for its prompt furigana.
+// Public data only: course/index.json (via Course.indexCards(), shared with the course tab's own load) first, then
+// kanji_info.json for the kanji it lacks. Loaded in the background on the first call (a JLPT session start); returns
+// null until then. A failed index load is retried on the next call. Never touches the class tab (window.KB1).
+let jlptCards = null, jlptCardsLoading = null;
+function jlptKanjiCards() {
+    if (jlptCards) return jlptCards;
+    if (!jlptCardsLoading && window.Course && window.Course.indexCards) {
+        jlptCardsLoading = Promise.all([window.Course.indexCards(), ensureKanjiInfo()]).then(([index, ki]) => {
+            if (!index) { jlptCardsLoading = null; return; }
+            const map = new Map();
+            for (const [c, [, meaning, on, kun]] of Object.entries(index))
+                map.set(c, kanjiCard(c, meaning, on.map(r => r.replace(/[ァ-ヶ]/g, x => String.fromCharCode(x.charCodeAt(0) - 0x60))), kun));
+            if (ki) for (const [c, e] of ki.map) if (!map.has(c)) map.set(c, e);
+            jlptCards = { map, course: new Set(Object.keys(index)), split: ki ? ki.split : {} };
+        }).catch(() => { jlptCardsLoading = null; });
+    }
+    return null;
+}
+
+// "Show furigana (JLPT and Kanji Course)" (package 11): one shared tick-box, on by default; saved with the settings.
+// Off: no furigana in JLPT Endless and the Kanji Course (whose own furigana tick-box is greyed). The class tab keeps its own.
+function furiganaShow() {
+    const el = document.getElementById('furigana-show');
+    return !el || el.checked;
+}
+function applyFuriganaShow() {
+    const cb = document.getElementById('course-furigana');
+    if (!cb) return;
+    const off = !furiganaShow();
+    cb.disabled = off;
+    const label = cb.closest('label');
+    if (label) label.classList.toggle('disabled-option', off);
 }
 
 // The split of the form shown: the base word's own split, or for a conjugated form the base split's parts up to its last
@@ -3344,6 +3398,8 @@ UI.settingsSection.addEventListener('change', (e) => {
             renderMasterLists();
         }
 
+        if (e.target.id === 'furigana-show') applyFuriganaShow();
+
         // Always save state and update estimator for any other checkbox change (like subsets)
         saveSettings();
         updateLiveEstimator();
@@ -3448,6 +3504,7 @@ async function initApp() {
 
         // 1. Restore static setting states
         loadSettings();
+        applyFuriganaShow();
         // 2. Generate subsets based on static settings & restore subset states
         renderSubsetCheckboxes();
         // 2.5 Render Sentence History
@@ -3475,7 +3532,8 @@ async function initApp() {
             savedSetting: key => { try { return JSON.parse(localStorage.getItem('japaneseStudyApp_Settings') || '{}')[key]; } catch (_) { return undefined; } }
         });
         // 8. Endless mode (class tab and JLPT tab): its own progress store, opened in the background
-        if (window.Endless) window.Endless.init({ settingsSection: UI.settingsSection, updateLiveEstimator, flashElementColor });
+        if (window.Endless) window.Endless.init({ settingsSection: UI.settingsSection, updateLiveEstimator, flashElementColor,
+                                                  furiganaShow, jlptKanjiCards });
     } catch (error) {
         console.error('Failed to initialize application:', error);
     }

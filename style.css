@@ -941,6 +941,24 @@ input[type="range"]::-moz-range-thumb {
 .endless-feedback .endless-answer { margin-top: 0.4rem; }
 .endless-feedback .endless-ruby ruby { ruby-align: center; }
 .endless-feedback .endless-ruby rt { font-size: 0.55em; color: var(--text-secondary); }
+/* JLPT Endless (package 11): kanji hover cards on the answer line (.main-hover in #endless-feedback). The
+   "#endless-feedback span" rule above would make the card spans inline (and visible on touch screens), so these
+   rules repeat the card layout with the id; touch screens: no cards, as everywhere. */
+#endless-feedback .main-hover .kb1-ktip { display: none; }
+@media (hover: hover) and (pointer: fine) {
+    #endless-feedback .main-hover .kb1-kh { display: inline-block; }
+    #endless-feedback .main-hover .kb1-ktip { display: block; font-size: 0.9rem; }
+    #endless-feedback .main-hover .kb1-ktip .kt-head, #endless-feedback .main-hover .kb1-ktip .kt-row,
+    #endless-feedback .main-hover .kb1-ktip .kt-here { display: block; }
+    #endless-feedback .main-hover .kb1-ktip .kt-k { font-size: 1.7em; margin-right: 0.45em; }
+    #endless-feedback .main-hover .kb1-ktip .kt-v { font-size: 1.1em; }
+    #endless-feedback .main-hover .kb1-ktip .kt-l { font-size: 0.85em; }
+    #endless-feedback .main-hover .kb1-ktip .kt-head { margin-bottom: 0.2rem; }
+    #endless-feedback .main-hover .kb1-ktip .kt-here { margin-top: 0.3rem; padding: 0.2rem 0.45rem; }
+    #endless-feedback .main-hover .kb1-ktip .kt-row { padding: 0.1rem 0; }
+}
+#endless-feedback .main-hover ruby { ruby-align: center; }
+#endless-feedback .main-hover rt { font-size: 0.55em; color: var(--text-secondary); }
 .endless-feedback .endless-conf { font-size: 0.9rem; color: var(--text-secondary); margin-top: 0.4rem; }
 #endless-input.endless-retyping { border-color: var(--accent-color); }
 .endless-stop { margin-top: 0.75rem; font-size: 0.85rem; color: var(--success-color); }

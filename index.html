@@ -7,7 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Nihongo Lab</title>
-    <link rel="stylesheet" href="style.css?v=1.23">
+    <link rel="stylesheet" href="style.css?v=1.24">
     <link rel="manifest" href="manifest.webmanifest?v=1.0">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="theme-color" content="#121212">
@@ -133,6 +133,16 @@
                 <p class="subtitle" style="font-size: 0.75rem;">Words: JLPT lists by Jonathan Waller, tanos.co.uk (CC BY) · JMdict (EDRDG, CC BY-SA 4.0) · wordfreq · <a href="https://github.com/zachalexc/nihongo-lab/blob/main/JLPT_DATA.md#verbs-adjectives-and-nouns-words-datajson-vocab" target="_blank" rel="noopener" style="color: inherit;">sources</a></p>
                 <p class="subtitle" style="font-size: 0.75rem;">Stroke diagrams: <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener" style="color: inherit;">KanjiVG</a> (CC BY-SA 3.0) · Kanji cards: KANJIDIC2 and JMdict (EDRDG), JmdictFurigana (CC BY-SA 4.0) · <a href="https://github.com/zachalexc/nihongo-lab/blob/main/JLPT_DATA.md#kanji-cards-kanji_infojson" target="_blank" rel="noopener" style="color: inherit;">sources</a></p>
             </header>
+
+            <div class="settings-group hidden" id="furigana-settings-group">
+                <div class="checkbox-group">
+                    <label class="checkbox-label active-option">
+                        <input type="checkbox" id="furigana-show" checked>
+                        <span class="custom-checkbox"></span>
+                        Show furigana (JLPT and Kanji Course)
+                    </label>
+                </div>
+            </div>
 
             <div class="settings-group" id="jlpt-settings-group">
                 <h3>JLPT Level</h3>
@@ -619,6 +629,7 @@
                     <div class="settings-group">
                         <h3>Study Mode</h3>
                         <p class="kb1-legend kb1-order-hint">Suggested order: kanji readings (kun'yomi → on'yomi → both), then the word modes. Every mode is open any time.</p>
+                        <p class="kb1-legend" id="course-endless-note">Typed word → reading answers also count in the JLPT tab's Endless.</p>
                         <div class="checkbox-group">
                             <label class="checkbox-label active-option">
                                 <input type="radio" name="course-mode" value="kb1-kanji" checked>
@@ -1291,7 +1302,7 @@
 
     <script src="vendor/wanakana.min.js?v=5.3.1"></script>
     <script src="kb1_core.js?v=1.17"></script>
-    <script src="kb1.js?v=1.15"></script>
+    <script src="kb1.js?v=1.16"></script>
     <script src="srs_core.js?v=2.7"></script>
     <script src="srs_content_kb.js?v=1.1"></script>
     <script src="srs_content_jlpt.js?v=1.1"></script>
@@ -1299,9 +1310,9 @@
     <script src="srs_sync.js?v=1.0"></script>
     <script src="firebase_config.js?v=1.1"></script>
     <script src="cloud_firebase.js?v=1.0"></script>
-    <script src="endless.js?v=2.9"></script>
+    <script src="endless.js?v=2.10"></script>
     <script src="study_flow.js?v=1.0"></script>
     <script src="vocab_test.js?v=1.0"></script>
-    <script src="app.js?v=1.28"></script>
+    <script src="app.js?v=1.29"></script>
 </body>
 </html>
