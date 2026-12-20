@@ -3,6 +3,8 @@
 // nlCloud = '1'), so signed-out users download nothing extra. Provides sign-in and the adapter srs_sync.js
 // uses: runTransaction(fn) with get/set/delete on users/{uid}/srs/{name}.
 // Tests replace the whole backend with window.__nlCloudFake (same interface), so no network is needed.
+// v1.1 (round 39): usage(uid) — study time (usage.js) on users/{uid}/usage/{id}: list / set / del, no transactions
+// (each device writes only its own doc). A fake without usage() means no usage cloud (null).
 window.NLCloud = (function () {
     'use strict';
 
@@ -64,5 +66,22 @@ window.NLCloud = (function () {
         };
     }
 
-    return { configured, ensure, signIn, signOut, onUser, adapter, loaded: () => !!fb };
+    // Study time (usage.js): one doc per device plus the 'wiped' marker, under users/{uid}/usage
+    function usage(uid) {
+        if (fake()) return fake().usage ? fake().usage(uid) : null;
+        const ref = id => fb.fs.doc(db, 'users', uid, 'usage', id);
+        return {
+            async list() {
+                await ensure();
+                const snap = await fb.fs.getDocs(fb.fs.collection(db, 'users', uid, 'usage'));
+                const out = [];
+                snap.forEach(d => out.push({ id: d.id, data: d.data() }));
+                return out;
+            },
+            async set(id, data) { await ensure(); return fb.fs.setDoc(ref(id), data); },
+            async del(id) { await ensure(); return fb.fs.deleteDoc(ref(id)); },
+        };
+    }
+
+    return { configured, ensure, signIn, signOut, onUser, adapter, usage, loaded: () => !!fb };
 })();

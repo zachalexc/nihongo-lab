@@ -13,6 +13,8 @@
 //   { origin: 'course' }, in the public Kanji Course (log entries f: 'x', course ones also o: 'c').
 // The shared controls (Export/Import/Reset, cloud sync, notes, tips) are one block, moved into the visible
 // tab by attachShared().
+// v2.11 (round 39, additive): the Account panel at the top of every tab (usage.js) uses this sign-in through
+//   signIn / signOut / account / onAccount, and the study-time counter asks active(); no existing flow changed.
 // Several readings of one spelling (round 12): siblings in the pool (SrsCore.siblings). On a Hinted item the prompt
 // says which meaning is wanted and a sibling's reading is an "other reading" (A): not graded, asked again.
 window.Endless = (function () {
@@ -47,6 +49,9 @@ window.Endless = (function () {
     // cloud sync (phase 3): user = the signed-in Google account; status: 'off' | 'syncing' | 'ok' | 'offline' | 'quota'
     const cloud = { user: null, status: 'off', lastSyncAt: 0, answersSinceSync: 0, pausedUntil: 0, failed: false,
                     running: null, again: null, note: '', syncs: 0, started: false };
+    // Account panel (usage.js, round 39): callbacks run when the signed-in account (or the cloud note) changes
+    const accountCbs = [];
+    let accountSettled = false, accountLast = null;
 
     // "Install app" for browsers that offer it; registered at load so the event isn't missed.
     window.addEventListener('beforeinstallprompt', e => {
@@ -109,6 +114,7 @@ window.Endless = (function () {
         $('endless-signin-btn').addEventListener('click', signIn);
         $('endless-signout-btn').addEventListener('click', () => signOut(''));
         $('endless-delete-cloud-btn').addEventListener('click', deleteCloudData);
+        storeReady.then(() => { accountSettled = true; notifyAccount(); });
         storeReady.then(() => { renderCloud(); if (rememberedSignIn()) startCloud(false); });
         initJlpt();
 
@@ -909,6 +915,7 @@ window.Endless = (function () {
     }
 
     function renderCloud() {
+        notifyAccount();
         const line = $('endless-cloud-line'); if (!line) return;
         const inBtn = $('endless-signin-btn'), outBtn = $('endless-signout-btn'), delBtn = $('endless-delete-cloud-btn');
         const priv = $('endless-cloud-privacy');
@@ -1097,6 +1104,25 @@ window.Endless = (function () {
         renderCloud();
     }
 
+    // ---- Account (round 39): read-only views and the existing sign-in flow, for the Account panel and usage.js
+    function account() {
+        return { user: cloud.user && !storeFailed ? { uid: cloud.user.uid, email: cloud.user.email || '' } : null,
+                 status: cloud.status, note: cloud.note, available: !storeFailed, ready: accountSettled };
+    }
+    function notifyAccount() {
+        if (!accountSettled) return;
+        const a = account();
+        const sig = (a.user ? a.user.uid : '') + '|' + a.note;
+        if (sig === accountLast) return;
+        accountLast = sig;
+        for (const cb of accountCbs.slice()) { try { cb(a); } catch (e) { console.warn('Endless: account callback failed', e); } }
+    }
+    function onAccount(cb) {
+        accountCbs.push(cb);
+        if (accountSettled) { try { cb(account()); } catch (e) { console.warn('Endless: account callback failed', e); } }
+    }
+    const active = () => phase === 'question' || phase === 'feedback' || phase === 'retype';
+
     // For tests
     function _state() { return { kind: srcKind, promptA, sib: pick && pick.sib ? { kind: pick.sib.kind, count: pick.sib.count, here: pick.sib.here } : null, jlpt: { status: jlpt.status, words: jlpt.words ? jlpt.words.length : 0, beyond: jlpt.beyond ? jlpt.beyond.length : 0, beyondStatus: jlpt.beyondStatus },
                               meta, states, log, sess, pick, phase, items: items.length, backend: store && store.backend.kind, warnings, shownAt, paused, last: last && { cls: last.cls, kana: last.kana, answeredAt: last.answeredAt },
@@ -1107,5 +1133,6 @@ window.Endless = (function () {
     }
 
     return { init, start, estimateHtml, recordExternal, attachShared, jlptShown, jlptSource, jlptEstimate, _state, _seed, ready: () => storeReady,
+             signIn, signOut: () => signOut(''), account, onAccount, active,
              _queue: () => externalQueue.length, _sync: reason => (reason ? doSync(reason) : waitIdle()), _maybeSync: maybeSync, _cloud: () => cloud };
 })();

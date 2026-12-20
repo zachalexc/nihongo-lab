@@ -54,6 +54,7 @@ const AppState = {
     isDevUnlocked: false,
     pendingNext: null,        // 漢字基礎１: feedback is showing; Enter / Next runs this to move on
     exam: null,               // 漢字基礎１ mock exam: { records, endsAt, timerId } while one is running
+    sessionOver: true,        // study time (usage.js, round 39): no study-section session is running
     devMasteredSubsets: new Set()
 };
 
@@ -1189,6 +1190,7 @@ function initializeSession(opts) {
     AppState.isGrading = false;
     AppState.lastSubmitTime = 0;
 
+    AppState.sessionOver = false;
     UI.settingsSection.classList.add('hidden');
     UI.studySection.classList.remove('hidden');
     // 漢字基礎１ sessions get their own layout tweaks (phone spacing, sentence size, answer hint)
@@ -2429,6 +2431,7 @@ function updateCounter() {
 }
 
 function finishSession() {
+    AppState.sessionOver = true;          // study time stops (exam results included)
     clearPendingNext();
     if (AppState.exam) {
         AppState.isGrading = false;
@@ -2518,6 +2521,7 @@ function retakeSession() {
     AppState.studyQueue = [...AppState.initialQueue];
     AppState.studyQueue.forEach(q => { if (q.kb1 || !isCourseCat()) q.step = 0; });
     resetFirstTry();
+    AppState.sessionOver = false;
     AppState.completedCount = 0;
     AppState.readingRevealed = false;
     AppState.isKanjiDrawingMode = false;
@@ -2847,6 +2851,7 @@ function getWordTranslation(text, reading) {
 // id-less boxes as cb_<index>, which shifted with dynamic boxes; those keys are ignored and dropped.
 function settingsKey(cb) {
     const d = cb.dataset;
+    if (cb.id === 'usage-on') return null;     // the Account panel's tick-box keeps its own value (usage.js, nlUsageOn)
     if (cb.id) return cb.id;
     if (d.groupTarget) return d.groupTarget;
     if (d.formTarget) return d.formTarget;
@@ -3469,6 +3474,50 @@ UI.bulkActionBtns.forEach(btn => {
 });
 
 
+// --- STUDY TIME (round 39, usage.js) ---
+// The running study session as '<tab>:<mode>' (tab and mode ids only, never content), or null when nothing counts:
+// the settings screens, a finished session, the Dev tab. Kanji Match is a separate page and never counts.
+function usageMode() {
+    const cat = AppState.currentCategory;
+    if (cat === 'dev') return null;
+    const endlessSec = document.getElementById('endless-section');
+    if (endlessSec && !endlessSec.classList.contains('hidden')) {
+        return window.Endless && window.Endless.active && window.Endless.active() ? cat + ':endless' : null;
+    }
+    if (isVocabSizeCat(cat)) {
+        return !UI.tabVocabSize.classList.contains('hidden') && !UI.settingsSection.classList.contains('hidden') &&
+            window.VocabTest && window.VocabTest.running && window.VocabTest.running() ? 'vocabsize:test' : null;
+    }
+    if (!UI.studySection.classList.contains('hidden') && !AppState.sessionOver) return cat + ':' + AppState.currentStudyMode;
+    return null;
+}
+window.NLUsageMode = usageMode;
+// Row labels for the study-time table: the tab bar's names and the mode radios' texts
+function usageLabels() {
+    const tabs = [];
+    document.querySelectorAll('.tab-btn[data-tab]').forEach(b => {
+        const t = b.dataset.tab.replace(/^tab-/, '');
+        const id = ['verbs', 'adjectives', 'nouns', 'sentences'].includes(t) ? t.slice(0, -1) : t;
+        if (id !== 'dev') tabs.push([id, b.textContent.replace(/\s+/g, ' ').trim()]);
+    });
+    const modes = {};
+    const groups = { verb: 'verb-study-mode', adjective: null, noun: 'noun-study-mode', sentence: 'sentence-study-mode',
+                     jlpt: null, course: 'course-mode', vocabsize: null, kb1: 'kb1-mode' };
+    for (const [tab, name] of Object.entries(groups)) {
+        if (tab === 'adjective') modes['adjective:translation'] = 'Forms';
+        if (tab === 'jlpt' || tab === 'kb1') modes[tab + ':endless'] = 'Endless';
+        if (tab === 'vocabsize') modes['vocabsize:test'] = 'Test';
+        if (!name) continue;
+        document.querySelectorAll(`input[name="${name}"]`).forEach(r => {
+            if (r.value === 'kb1-endless') return;                  // counted as '<tab>:endless'
+            const l = r.closest('label');
+            const text = l ? l.textContent.replace(/\s+/g, ' ').trim() : '';
+            if (text) modes[`${tab}:${r.value}`] = text;
+        });
+    }
+    return { tabs, modes };
+}
+
 // --- INITIALIZATION ---
 
 async function initApp() {
@@ -3534,6 +3583,9 @@ async function initApp() {
         // 8. Endless mode (class tab and JLPT tab): its own progress store, opened in the background
         if (window.Endless) window.Endless.init({ settingsSection: UI.settingsSection, updateLiveEstimator, flashElementColor,
                                                   furiganaShow, jlptKanjiCards });
+        // 9. Study time and the Account panel (usage.js, round 39): uses Endless's sign-in
+        if (window.NLUsage) window.NLUsage.init({ mode: usageMode, labels: usageLabels(), endless: window.Endless,
+                                                  cloud: window.NLCloud, sync: window.SrsSync });
     } catch (error) {
         console.error('Failed to initialize application:', error);
     }

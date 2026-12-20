@@ -298,7 +298,7 @@
 
         // called by app.js switchTab each time the tab is shown (a running test stays as it is)
         function open() { wire(); if (!T && $('vs-result') && $('vs-result').classList.contains('hidden')) renderIntro(); }
-        return { open, _state: () => ({ test: T, pool: P }) };
+        return { open, running: () => !!T, _state: () => ({ test: T, pool: P }) };   // running(): v1.1, for usage.js
     }
 
     return { core, ui };

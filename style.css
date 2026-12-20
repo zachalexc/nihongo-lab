@@ -1041,3 +1041,28 @@ input[type="range"]::-moz-range-thumb {
     .vs-choices { grid-template-columns: 1fr; }
     .vs-bar-row { grid-template-columns: 7.5rem 1fr 2.6rem; }
 }
+
+/* Account panel + study time (round 39): one compact <details> under the header lines, on every tab */
+.account-panel { margin-top: 0.5rem; font-size: 0.8rem; color: var(--text-secondary); max-width: 100%; }
+.account-panel > summary { cursor: pointer; display: list-item; overflow-wrap: anywhere; color: var(--text-secondary); }
+.account-panel > summary:hover { color: var(--text-primary); }
+.account-panel[open] > summary { color: var(--text-primary); margin-bottom: 0.4rem; }
+.account-body { border: 1px solid var(--border-color); border-radius: 8px; padding: 0.6rem 0.75rem; background: var(--bg-card);
+    display: flex; flex-direction: column; gap: 0.45rem; max-width: 40rem; }
+.account-line { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.account-muted { font-size: 0.75rem; opacity: 0.85; }
+.account-btn { padding: 0.3rem 0.75rem; font-size: 0.8rem; width: auto; align-self: flex-start; }
+.account-check { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; color: var(--text-primary); }
+.account-check input { width: auto; margin: 0; }
+.usage-stats { overflow-x: auto; max-width: 100%; }
+.usage-table { border-collapse: collapse; font-size: 0.78rem; min-width: 0; }
+.usage-table th, .usage-table td { padding: 0.15rem 0.5rem; text-align: right; white-space: nowrap; font-weight: 400; }
+.usage-table thead th { color: var(--text-secondary); border-bottom: 1px solid var(--border-color); }
+.usage-table tbody th { text-align: left; white-space: normal; color: var(--text-primary); }
+.usage-table .usage-total th, .usage-table .usage-total td { font-weight: 600; }
+.usage-table .usage-tab th { padding-top: 0.35rem; }
+.usage-table .usage-mode th { padding-left: 1.3rem; color: var(--text-secondary); font-size: 0.74rem; }
+@media (max-width: 480px) {
+    .usage-table th, .usage-table td { padding: 0.15rem 0.3rem; }
+    .usage-table .usage-mode th { padding-left: 0.8rem; }
+}

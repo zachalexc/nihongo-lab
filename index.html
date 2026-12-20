@@ -7,7 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>Nihongo Lab</title>
-    <link rel="stylesheet" href="style.css?v=1.24">
+    <link rel="stylesheet" href="style.css?v=1.25">
     <link rel="manifest" href="manifest.webmanifest?v=1.0">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta name="theme-color" content="#121212">
@@ -132,6 +132,26 @@
                 <p class="subtitle"><a href="match/" style="color: var(--accent-color); font-weight: 600;">Kanji Match</a>: pair kanji with their meanings.</p>
                 <p class="subtitle" style="font-size: 0.75rem;">Words: JLPT lists by Jonathan Waller, tanos.co.uk (CC BY) · JMdict (EDRDG, CC BY-SA 4.0) · wordfreq · <a href="https://github.com/zachalexc/nihongo-lab/blob/main/JLPT_DATA.md#verbs-adjectives-and-nouns-words-datajson-vocab" target="_blank" rel="noopener" style="color: inherit;">sources</a></p>
                 <p class="subtitle" style="font-size: 0.75rem;">Stroke diagrams: <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener" style="color: inherit;">KanjiVG</a> (CC BY-SA 3.0) · Kanji cards: KANJIDIC2 and JMdict (EDRDG), JmdictFurigana (CC BY-SA 4.0) · <a href="https://github.com/zachalexc/nihongo-lab/blob/main/JLPT_DATA.md#kanji-cards-kanji_infojson" target="_blank" rel="noopener" style="color: inherit;">sources</a></p>
+                <details id="account-panel" class="account-panel">
+                    <summary id="account-summary">Account (optional): sign in</summary>
+                    <div class="account-body">
+                        <p id="account-unavailable" class="account-line hidden">Sign-in isn't available in this browser.</p>
+                        <div id="account-out">
+                            <p class="account-line">Sign in with Google to sync Endless progress between devices and keep track of your study time. Everything else works without an account.</p>
+                            <button type="button" id="account-signin-btn" class="btn btn-secondary account-btn">Sign in</button>
+                        </div>
+                        <p id="account-note" class="account-line hidden"></p>
+                        <div id="account-in" class="hidden">
+                            <p class="account-line"><span id="account-who">Signed in as</span> <button type="button" id="account-signout-btn" class="btn btn-secondary account-btn">Sign out</button></p>
+                            <label class="account-check"><input type="checkbox" id="usage-on" checked> Track my study time</label>
+                            <div id="usage-stats" class="usage-stats"></div>
+                            <p id="usage-status" class="account-line"></p>
+                            <p id="usage-note" class="account-line account-muted">Counts only while a study session is open, this page is in front and you've typed, clicked or tapped in the last minute. Kanji Match isn't counted.</p>
+                            <p id="account-privacy" class="account-line account-muted">Stored in the cloud: your Google account id and email, your Endless words and their stats, and your study time per day and mode. Your answer history stays on this device.</p>
+                            <button type="button" id="usage-delete-btn" class="btn btn-secondary account-btn">Delete my study time</button>
+                        </div>
+                    </div>
+                </details>
             </header>
 
             <div class="settings-group hidden" id="furigana-settings-group">
@@ -1011,7 +1031,7 @@
                                 <button type="button" id="endless-signin-btn" class="btn btn-secondary">Sign in</button>
                                 <button type="button" id="endless-signout-btn" class="btn btn-secondary hidden">Sign out</button>
                                 <button type="button" id="endless-delete-cloud-btn" class="btn btn-secondary hidden">Delete my cloud data</button>
-                                <div id="endless-cloud-privacy" class="kb1-endless-line hidden">Stored in the cloud: your Google account id and email, the words you've studied and their stats. Your answer history stays on this device.</div>
+                                <div id="endless-cloud-privacy" class="kb1-endless-line hidden">Stored in the cloud: your Google account id and email, the words you've studied and their stats. Your answer history stays on this device. Study time: see Account at the top.</div>
                             </div>
                             <div id="kb1-endless-note" class="kb1-endless-line"></div>
                             <div id="kb1-endless-warn" class="kb1-endless-line kb1-endless-warn hidden"></div>
@@ -1309,10 +1329,11 @@
     <script src="srs_store.js?v=2.3"></script>
     <script src="srs_sync.js?v=1.0"></script>
     <script src="firebase_config.js?v=1.1"></script>
-    <script src="cloud_firebase.js?v=1.0"></script>
-    <script src="endless.js?v=2.10"></script>
+    <script src="cloud_firebase.js?v=1.1"></script>
+    <script src="endless.js?v=2.11"></script>
     <script src="study_flow.js?v=1.0"></script>
-    <script src="vocab_test.js?v=1.0"></script>
-    <script src="app.js?v=1.29"></script>
+    <script src="vocab_test.js?v=1.1"></script>
+    <script src="usage.js?v=1.0"></script>
+    <script src="app.js?v=1.30"></script>
 </body>
 </html>
