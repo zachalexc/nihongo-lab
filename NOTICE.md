@@ -13,6 +13,6 @@ not covered by it and keep their own terms:
   `vendor/firebase/13.4.0/LICENSE`).
 - Stroke-order diagrams are loaded at run time from KanjiVG (Ulrich Apel,
   CC BY-SA 3.0); they are not part of this repository.
-- `sentence_data.json` is not covered by the MIT License.
+- `sentence_data.json` is not covered by the MIT License. See `DATA_NOTES.md`.
 - `kb1.enc` and `sentences_dev.enc` are encrypted private material and are not
   licensed for reuse.
