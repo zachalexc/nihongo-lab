@@ -496,7 +496,8 @@ window.Endless = (function () {
         }
         return 'special';
     }
-    // The answer line's word with a hover card on each kanji (PC; the CSS hides the cards on touch screens).
+    // The answer line's word with a card on each kanji: on hover (PC), or by tap on touch screens (.tap-cards; app.js
+    // opens it, round 41).
     // Before the cards have loaded: the furigana split (or the plain spelling with "Show furigana" off).
     function jlptAnswerWordHtml(it) {
         const cards = jlptCards(), furi = furiganaOn();
@@ -504,7 +505,7 @@ window.Endless = (function () {
         const typed = cards.split[`${it.text}\t${it.reading}`];
         const split = typed || (it.split || []).map(([t, rt]) => [t, rt || t, rt ? partKind(t, rt, cards.map) : 'kana']);
         const w = { base: { kanji: it.text, kana: it.reading }, kb1: { split } };
-        return `<span class="main-hover" lang="ja">${KB1Core.wordHoverHtml(w, cards.map, furi,
+        return `<span class="main-hover tap-cards" lang="ja">${KB1Core.wordHoverHtml(w, cards.map, furi,
             { furiKanji: new Map(), wording: { notIn: 'No card for this kanji yet' } })}</span>`;
     }
 
@@ -539,7 +540,9 @@ window.Endless = (function () {
             also +
             (conf ? `<div class="endless-conf">That's the reading of <span lang="ja">${esc(conf.text)}</span> (<span lang="ja">${esc(conf.reading)}</span>).</div>` : '');
         if (srcKind === 'jlpt' && $('endless-feedback').querySelector('.endless-answer .kb1-kh'))
-            $('endless-feedback').insertAdjacentHTML('beforeend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
+            $('endless-feedback').insertAdjacentHTML('beforeend', window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches
+                ? '<div class="kb1-hover-hint kb1-tap-hint">Tap a kanji to see its readings</div>'
+                : '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
         if (!ok && res.cls !== 'U' && srcKind === 'kb') {
             // the kanji hover cards (as in the class word → reading mode), same Steps as the furigana
             const w = $('endless-prompt').querySelector('.kb1-word');

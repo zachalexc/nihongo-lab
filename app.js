@@ -283,6 +283,7 @@ function updateModeUI() {
  */
 function switchTab(category) {
     AppState.currentCategory = category;
+    closeKanjiTaps();
 
     // Sync the study mode with the newly selected tab (every tab sets its own: round 30, B0)
     AppState.currentStudyMode = tabStudyMode(category);
@@ -1669,6 +1670,7 @@ function courseWording() {
 
 // After an answer (correct or not) in word → reading (and ※ special): each kanji of the word shows its readings
 // on hover (PC; the CSS only shows it for a mouse). The next card re-renders the prompt, so it goes away by itself.
+// The public Kanji Course also opens the cards by tap on touch screens (.tap-cards, round 41); the class tab stays hover-only.
 const KANJI_HOVER_QTYPES = new Set(['reading-typed', 'reading-mc', 'special-typed', 'special-mc']);
 function addKanjiHover(question) {
     const C = activeCourse();
@@ -1682,15 +1684,15 @@ function addKanjiHover(question) {
         { furiKanji: C.furiKanjiByChar ? C.furiKanjiByChar() : undefined, extra: C.kanjiExtra ? C.kanjiExtra() : undefined,
           ...(C.wording && C.wording() ? { wording: C.wording() } : {}) }) + (tag ? ' ' + tag.outerHTML : '');
     el.classList.add('kb1-word-hover');
+    const tap = AppState.currentCategory === 'course';
+    if (tap) el.classList.add('tap-cards');
     const fb = UI.promptText.querySelector('.kb1-feedback');
-    if (fb) fb.insertAdjacentHTML('beforeend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
+    if (fb) fb.insertAdjacentHTML('beforeend', kanjiHintHtml(tap));
 }
 
-// Keep a kanji hover card inside the study card: shift it sideways if it would stick out
-// (the arrow stays on the kanji).
-document.addEventListener('mouseover', (e) => {
-    const kh = e.target.closest && e.target.closest('.kb1-kh');
-    if (!kh || (e.relatedTarget && kh.contains(e.relatedTarget))) return;
+// Keep a kanji card inside the study card: shift it sideways if it would stick out
+// (the arrow stays on the kanji). Used on hover (mouse) and on tap (touch screens).
+function shiftKanjiTip(kh) {
     const tip = kh.querySelector('.kb1-ktip'), card = kh.closest('.study-card');
     if (!tip || !card) return;
     tip.style.setProperty('--kt-shift', '0px');
@@ -1699,7 +1701,35 @@ document.addEventListener('mouseover', (e) => {
     if (t.left < c.left + pad) shift = c.left + pad - t.left;
     else if (t.right > c.right - pad) shift = c.right - pad - t.right;
     tip.style.setProperty('--kt-shift', `${Math.round(shift)}px`);
+}
+document.addEventListener('mouseover', (e) => {
+    const kh = e.target.closest && e.target.closest('.kb1-kh');
+    if (!kh || (e.relatedTarget && kh.contains(e.relatedTarget))) return;
+    shiftKanjiTip(kh);
 });
+// Touch screens (round 41): in the public places (.tap-cards: Kanji Course, Verbs / Adjectives / Nouns, JLPT Endless)
+// a tap on a kanji opens its card (.kt-open) and closes any other; a second tap, a tap elsewhere, Escape, a new card
+// or another tab closes it. "Touch" = no fine pointer that can hover, checked at tap time. The class tab has no .tap-cards.
+function kanjiCardsByTap() { return !(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches); }
+function kanjiHintHtml(tap) {
+    return tap && kanjiCardsByTap() ? '<div class="kb1-hover-hint kb1-tap-hint">Tap a kanji to see its readings</div>'
+        : '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>';
+}
+function closeKanjiTaps(keep) {
+    document.querySelectorAll('.kb1-kh.kt-open').forEach(k => { if (k !== keep) k.classList.remove('kt-open'); });
+}
+document.addEventListener('click', (e) => {
+    const kh = e.target.closest && e.target.closest('.tap-cards .kb1-kh');
+    if (kh && kanjiCardsByTap()) {
+        const open = !kh.classList.contains('kt-open');
+        closeKanjiTaps(kh);
+        kh.classList.toggle('kt-open', open);
+        if (open) shiftKanjiTip(kh);
+        return;
+    }
+    closeKanjiTaps();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeKanjiTaps(); });
 // Clicking a kanji keeps the cursor in the answer box (so Enter still goes to the retype)
 document.addEventListener('mousedown', (e) => {
     if (e.target.closest && e.target.closest('.kb1-kh')) e.preventDefault();
@@ -2021,8 +2051,8 @@ function mainFormSplit(word, form) {
     return rest ? [...head, [rest, rest, 'kana']] : head;
 }
 
-// After showMainAnswer (typed modes): each kanji of the answer's kanji spelling shows its card on hover (PC only; the
-// CSS hides the cards on touch screens). Without a checked split the "In this word" line is left out.
+// After showMainAnswer (typed modes): each kanji of the answer's kanji spelling shows its card on hover (PC), or by tap
+// on touch screens (.tap-cards, round 41). Without a checked split the "In this word" line is left out.
 function mainKanjiHover(q) {
     if (!kanjiInfo || isGroupMode() || !['verb', 'adjective', 'noun'].includes(AppState.currentCategory)) return;
     const word = findWordById(q.wordId);
@@ -2032,9 +2062,9 @@ function mainKanjiHover(q) {
     const split = mainFormSplit(word, form);
     const w = { base: { kanji: form.kanji, kana: form.kana }, kb1: { split: split || [] } };
     const html = KB1Core.wordHoverHtml(w, kanjiInfo.map, false, { wording: { notIn: 'No card for this kanji yet' } });
-    line.innerHTML = `${q.correctAnswerKana} (<span class="main-hover" lang="ja">${html}</span>)${mainAnswerTail(q)}`;
+    line.innerHTML = `${q.correctAnswerKana} (<span class="main-hover tap-cards" lang="ja">${html}</span>)${mainAnswerTail(q)}`;
     if (!split) line.querySelectorAll('.kt-here').forEach(el => el.remove());
-    if (line.querySelector('.kb1-kh')) line.insertAdjacentHTML('afterend', '<div class="kb1-hover-hint">Hover a kanji to see its readings</div>');
+    if (line.querySelector('.kb1-kh')) line.insertAdjacentHTML('afterend', kanjiHintHtml(true));
 }
 
 // A graded main-tab answer (or Reveal, as a miss)
