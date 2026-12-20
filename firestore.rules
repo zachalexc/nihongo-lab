@@ -33,6 +33,18 @@ service cloud.firestore {
       allow read: if matchOwner();
       allow create, update: if matchOwner() && matchOk(request.resource.data);
     }
+    // Study time (usage.js): users/{uid}/usage/{<deviceId> | wiped}. Each device writes only its own doc
+    // { v, mt, d (JSON string, ≤ 200,000 characters) }; wiped: { v, mt } (after "Delete my study time"). Owner only.
+    match /users/{uid}/usage/{doc} {
+      function usageOwner() { return request.auth != null && request.auth.uid == uid; }
+      function usageOk(d) {
+        return (doc == 'wiped' && d.keys().hasOnly(['v', 'mt']) && d.v == 1 && d.mt is int)
+          || (doc.matches('[A-Za-z0-9]{16}') && d.keys().hasOnly(['v', 'mt', 'd'])
+              && d.v == 1 && d.mt is int && d.d is string && d.d.size() <= 200000);
+      }
+      allow read, delete: if usageOwner();
+      allow create, update: if usageOwner() && usageOk(request.resource.data);
+    }
     match /{document=**} {
       allow read, write: if false;
     }
