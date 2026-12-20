@@ -21,7 +21,7 @@
 // Bump CACHE_VERSION whenever a precached file's ?v= changes (test_srs.js checks the list against index.html).
 'use strict';
 
-const CACHE_VERSION = 29;
+const CACHE_VERSION = 30;
 const CACHE = 'nl-shell-' + CACHE_VERSION;
 const DATA_CACHE = 'nl-data';
 const DATA_PATH = /\/(jlpt_(words|beyond)|kanji_info|vocab_test|course\/(index|N[1-5])|vocab\/N[1-3])\.json$/;
