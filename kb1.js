@@ -439,7 +439,7 @@ window.KB1 = CourseTab({
     load: (ctx, password) => ctx.decryptEncFile('kb1.enc', password),
     renderInfo: kb1RenderInfo,
     text: { wordsNoun: 'class words', locked: 'Please unlock the 漢字基礎１ tab first.',
-            chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 10–12 yet.', unitsNoun: 'Steps' },
+            chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 11–12 yet.', unitsNoun: 'Steps' },
 });
 
 // ---- the public Kanji Course (round 9): plain JSON under course/, no password ----
