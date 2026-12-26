@@ -175,13 +175,13 @@ function CourseTab(cfg) {
         if (!opts.steps.length) { alert(T.chooseUnit); return null; }
         if (mode() === 'kb1-kanji' && !opts.kanjiTypes.length) { alert('Please choose at least one question type.'); return null; }
         if (mode() === 'kb1-exam' && !opts.examTypes.length) { alert('Please choose at least one question type.'); return null; }
-        // Basic 2 Steps have no sentences yet, generated or from a handout (Step 7's stay in the private folder)
         if (cfg.public) {
             if (!ready()) { alert(T.locked); return null; }
             return { words: KB1Core.selectWords(data, opts), sentences: [], kanji: KB1Core.selectKanji(data, opts),
                      special: KB1Core.specialWords(data, opts), kanjiAll: data.vocabulary.filter(w => w.type === 'kanji'), opts };
         }
-        const gen = new Set([...(data.meta.generated_steps || []), ...(data.meta.handout_steps || [])]);
+        // Only the generated Steps (10–12) have no sentences of their own yet; the handout Steps have them
+        const gen = new Set(data.meta.generated_steps || []);
         if (KB1Core.SENTENCE_MODES.includes(mode()) && opts.steps.every(st => gen.has(st)) && !KB1Core.selectSentences(data, opts).length) {
             alert(T.noSentences); return null;
         }
@@ -439,7 +439,7 @@ window.KB1 = CourseTab({
     load: (ctx, password) => ctx.decryptEncFile('kb1.enc', password),
     renderInfo: kb1RenderInfo,
     text: { wordsNoun: 'class words', locked: 'Please unlock the 漢字基礎１ tab first.',
-            chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 7–12 yet.', unitsNoun: 'Steps' },
+            chooseUnit: 'Please choose at least one Step.', noSentences: 'No sentences for Steps 10–12 yet.', unitsNoun: 'Steps' },
 });
 
 // ---- the public Kanji Course (round 9): plain JSON under course/, no password ----
